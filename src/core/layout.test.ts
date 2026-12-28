@@ -37,6 +37,18 @@ describe("groupIntoLines", () => {
 
     expect(lines.map((line) => line.text)).toEqual(["arriba", "abajo", "pagina 2"]);
   });
+
+  it("uses a wider row tolerance for OCR coordinates", () => {
+    const lines = groupIntoLines(
+      [
+        item("Salario base", 40, 100),
+        item("1.500,00", 200, 92),
+      ],
+      { rowTolerance: 12 },
+    );
+
+    expect(lines.map((line) => line.text)).toEqual(["Salario base 1.500,00"]);
+  });
 });
 
 describe("extractFooterAnchors", () => {
@@ -88,5 +100,14 @@ describe("buildPayslipFromTextLines", () => {
       "unknown",
     ]);
     expect(reviewCount).toBe(2);
+  });
+
+  it("marks lines with the requested source", () => {
+    const { payslip } = buildPayslipFromTextLines(
+      [{ text: "Salario base 1.500,00", page: 1, x: 0, y: 100 }],
+      { fileName: "escaneada.pdf", year: 2026, source: "ocr" },
+    );
+
+    expect(payslip.lines[0]?.source).toBe("ocr");
   });
 });

@@ -189,7 +189,7 @@ export default function App() {
       try {
         const importedResult = await importPdf(file, session.year);
         if (importedResult.needsOcr) {
-          problems.push(`${file.name}: sin capa de texto suficiente; OCR pendiente`);
+          problems.push(`${file.name}: sin capa de texto y OCR no disponible`);
           continue;
         }
         if (!importedResult.payslip) {
@@ -337,7 +337,9 @@ export default function App() {
               onDrop={onDrop}
             >
               <p>Arrastra aquí uno o varios PDF.</p>
-              <p className="muted">Solo se leen en esta pestaña. Si el PDF es una imagen, hará falta OCR.</p>
+              <p className="muted">
+                Solo se leen en esta pestaña. Si el PDF es una imagen, se aplica OCR local automáticamente.
+              </p>
               <input
                 ref={pdfInput}
                 className="visually-hidden"
@@ -437,8 +439,9 @@ export default function App() {
               <summary>Cómo trata los datos</summary>
               <p>
                 El PDF se lee con <code>pdf.js</code> dentro de esta pestaña y las líneas se procesan aquí mismo.
-                No hay servidor, base de datos ni peticiones a APIs. Puedes comprobarlo en la pestaña Red del
-                navegador. Exportar sesión descarga un JSON local; no lo envía a ninguna parte.
+                Si no hay capa de texto, el OCR de <code>Tesseract.js</code> se ejecuta también en el navegador con
+                los datos de idioma locales. No hay servidor, base de datos ni peticiones a APIs. Puedes comprobarlo
+                en la pestaña Red del navegador. Exportar sesión descarga un JSON local; no lo envía a ninguna parte.
               </p>
             </details>
           </section>
@@ -617,8 +620,8 @@ export default function App() {
           copian a mano en la simulación oficial de Renta WEB Open.
         </p>
         <p>
-          Sin backend, sin cookies, sin analítica. Si el PDF es una imagen, el OCR queda pendiente de la siguiente
-          iteración.
+          Sin backend, sin cookies, sin analítica. El OCR usa Tesseract.js y datos de idioma locales; las nóminas
+          escaneadas se marcan para revisión humana.
         </p>
       </footer>
     </div>

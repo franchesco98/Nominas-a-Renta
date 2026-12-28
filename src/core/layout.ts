@@ -26,16 +26,21 @@ export interface FooterAnchors {
 const ROW_TOLERANCE = 3;
 const COLUMN_GAP = 40;
 
+export interface GroupOptions {
+  rowTolerance?: number;
+  columnGap?: number;
+}
+
 function isAmountOnly(text: string): boolean {
   return parseAmount(text.trim()) !== null;
 }
 
-function splitCells(row: RawTextItem[]): RawTextItem[][] {
+function splitCells(row: RawTextItem[], columnGap: number): RawTextItem[][] {
   const cells: RawTextItem[][] = [];
   for (const item of row) {
     const current = cells[cells.length - 1];
     const previous = current?.[current.length - 1];
-    if (!current || !previous || item.x - (previous.x + previous.width) > COLUMN_GAP) {
+    if (!current || !previous || item.x - (previous.x + previous.width) > columnGap) {
       cells.push([item]);
     } else {
       current.push(item);
@@ -71,7 +76,9 @@ function mergeCells(cells: RawTextItem[][]): string[] {
   return segments;
 }
 
-export function groupIntoLines(items: RawTextItem[]): TextLine[] {
+export function groupIntoLines(items: RawTextItem[], options: GroupOptions = {}): TextLine[] {
+  const rowTolerance = options.rowTolerance ?? ROW_TOLERANCE;
+  const columnGap = options.columnGap ?? COLUMN_GAP;
   const sorted = [...items]
     .filter((item) => item.str.trim().length > 0)
     .sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
@@ -83,14 +90,15 @@ export function groupIntoLines(items: RawTextItem[]): TextLine[] {
 
   const flush = () => {
     if (!row.length) return;
-    for (const text of mergeCells(splitCells(row))) {
-      lines.push({ text, page, x: row[0]?.x ?? 0, y: rowY });
+    const ordered = [...row].sort((a, b) => a.x - b.x);
+    for (const text of mergeCells(splitCells(ordered, columnGap))) {
+      lines.push({ text, page, x: ordered[0]?.x ?? 0, y: rowY });
     }
     row = [];
   };
 
   for (const item of sorted) {
-    if (item.page !== page || Math.abs(item.y - rowY) > ROW_TOLERANCE) {
+    if (item.page !== page || Math.abs(item.y - rowY) > rowTolerance) {
       flush();
       page = item.page;
       rowY = item.y;
@@ -133,6 +141,7 @@ export interface BuildPayslipOptions {
   fileName: string;
   year: number;
   classifier?: Classifier;
+  source?: "pdf" | "ocr";
 }
 
 export interface BuildPayslipResult {
@@ -171,7 +180,7 @@ export function buildPayslipFromTextLines(
       amount: Math.abs(parsed.amount),
       kind: classification.kind,
       confidence: classification.confidence,
-      source: "pdf",
+      source: options.source ?? "pdf",
     };
     payslip.lines.push(line);
     if (classification.kind === "unknown" || classification.confidence < 0.7) reviewCount += 1;
