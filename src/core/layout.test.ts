@@ -102,6 +102,17 @@ describe("buildPayslipFromTextLines", () => {
     expect(reviewCount).toBe(2);
   });
 
+  it("keeps the initial snapshot separate from later edits", () => {
+    const { payslip } = buildPayslipFromTextLines(
+      [{ text: "Cobee comida 100,00", page: 1, x: 0, y: 100 }],
+      { fileName: "nomina.pdf", year: 2026 },
+    );
+    expect(payslip.initial?.lines[0]?.kind).toBe("exempt");
+    payslip.lines[0] = { ...payslip.lines[0], kind: "monetary", source: "user" };
+    expect(payslip.lines[0]?.kind).toBe("monetary");
+    expect(payslip.initial?.lines[0]?.kind).toBe("exempt");
+  });
+
   it("marks lines with the requested source", () => {
     const { payslip } = buildPayslipFromTextLines(
       [{ text: "Salario base 1.500,00", page: 1, x: 0, y: 100 }],

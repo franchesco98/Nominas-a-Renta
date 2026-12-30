@@ -1,6 +1,6 @@
 import { defaultClassifier, type Classifier } from "./classify";
 import { normalizeConcept, parseAmount, parseTrailingAmount, detectMonth } from "./text";
-import { makeId, type Payslip, type PayslipLine } from "./types";
+import { makeId, snapshotPayslip, type Payslip, type PayslipLine } from "./types";
 
 export interface RawTextItem {
   str: string;
@@ -189,6 +189,7 @@ export function buildPayslipFromTextLines(
   const anchors = extractFooterAnchors(lines);
   payslip.irpfBase = anchors.irpfBase;
   payslip.netPay = anchors.netPay;
+  payslip.initial = snapshotPayslip(payslip);
 
   return { payslip, reviewCount };
 }

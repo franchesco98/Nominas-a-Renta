@@ -66,6 +66,12 @@ export interface PayslipLine {
   source: LineSource;
 }
 
+export interface PayslipSnapshot {
+  lines: PayslipLine[];
+  irpfBase: number | null;
+  netPay: number | null;
+}
+
 export interface Payslip {
   id: string;
   label: string;
@@ -76,6 +82,7 @@ export interface Payslip {
   lines: PayslipLine[];
   irpfBase: number | null;
   netPay: number | null;
+  initial?: PayslipSnapshot;
 }
 
 export interface Session {
@@ -108,8 +115,16 @@ export function makeId(prefix: string): string {
   return uuid ? `${prefix}-${uuid}` : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function emptyPayslip(year: number, month: number | null = null): Payslip {
+export function snapshotPayslip(payslip: Payslip): PayslipSnapshot {
   return {
+    lines: payslip.lines.map((line) => ({ ...line })),
+    irpfBase: payslip.irpfBase,
+    netPay: payslip.netPay,
+  };
+}
+
+export function emptyPayslip(year: number, month: number | null = null): Payslip {
+  const payslip: Payslip = {
     id: makeId("payslip"),
     label: "Nómina",
     month,
@@ -120,6 +135,8 @@ export function emptyPayslip(year: number, month: number | null = null): Payslip
     irpfBase: null,
     netPay: null,
   };
+  payslip.initial = snapshotPayslip(payslip);
+  return payslip;
 }
 
 export function emptySession(year = new Date().getFullYear()): Session {

@@ -27,6 +27,23 @@ describe("session", () => {
     expect(parseSession(serializeSession(session))).toEqual(session);
   });
 
+  it("round-trips the initial snapshot", () => {
+    const withInitial: Session = {
+      ...session,
+      payslips: [
+        {
+          ...session.payslips[0],
+          initial: {
+            lines: session.payslips[0].lines.map((line) => ({ ...line })),
+            irpfBase: 1700,
+            netPay: 1430,
+          },
+        },
+      ],
+    };
+    expect(parseSession(serializeSession(withInitial))).toEqual(withInitial);
+  });
+
   it("rejects a different version", () => {
     expect(() => parseSession(JSON.stringify({ version: 2, year: 2026, payslips: [] }))).toThrow(
       "Versión de sesión no soportada",

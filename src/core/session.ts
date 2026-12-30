@@ -1,4 +1,4 @@
-import { LINE_KINDS, type LineKind, type Payslip, type PayslipLine, type Session } from "./types";
+import { LINE_KINDS, type LineKind, type Payslip, type PayslipLine, type PayslipSnapshot, type Session } from "./types";
 
 const SOURCES = ["manual", "pdf", "ocr", "user"] as const;
 
@@ -30,6 +30,18 @@ function parseLine(raw: unknown): PayslipLine {
   };
 }
 
+function parseSnapshot(raw: unknown): PayslipSnapshot {
+  if (!isRecord(raw)) throw new Error("Estado inicial inválido");
+  if (!Array.isArray(raw.lines)) throw new Error("Líneas iniciales inválidas");
+  if (!isNumberOrNull(raw.irpfBase) || !isNumberOrNull(raw.netPay)) throw new Error("Totales iniciales inválidos");
+
+  return {
+    lines: raw.lines.map(parseLine),
+    irpfBase: raw.irpfBase,
+    netPay: raw.netPay,
+  };
+}
+
 function parsePayslip(raw: unknown): Payslip {
   if (!isRecord(raw)) throw new Error("Nómina inválida");
   if (typeof raw.id !== "string" || typeof raw.label !== "string") throw new Error("Faltan datos de la nómina");
@@ -40,7 +52,7 @@ function parsePayslip(raw: unknown): Payslip {
   if (!Array.isArray(raw.lines)) throw new Error("Líneas inválidas");
   if (!isNumberOrNull(raw.irpfBase) || !isNumberOrNull(raw.netPay)) throw new Error("Totales de nómina inválidos");
 
-  return {
+  const payslip: Payslip = {
     id: raw.id,
     label: raw.label,
     month: raw.month,
@@ -51,6 +63,12 @@ function parsePayslip(raw: unknown): Payslip {
     irpfBase: raw.irpfBase,
     netPay: raw.netPay,
   };
+
+  if (raw.initial !== undefined && raw.initial !== null) {
+    payslip.initial = parseSnapshot(raw.initial);
+  }
+
+  return payslip;
 }
 
 export function serializeSession(session: Session): string {
