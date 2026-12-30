@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { aggregate } from "./core/aggregate";
+import { buildDiagnosticReport } from "./core/diagnostics";
 import { PdfPasswordError, rememberPassword, type PdfPasswordFailure } from "./core/password";
 import { parseSession, serializeSession } from "./core/session";
 import { parseAmount } from "./core/text";
@@ -13,6 +14,7 @@ import {
   emptyPayslip,
   emptySession,
   makeId,
+  snapshotPayslip,
   type BoxId,
   type LineKind,
   type Payslip,
@@ -93,6 +95,7 @@ function makeDemoPayslip(year: number): Payslip {
     { id: makeId("line"), concept: "RETENCIÓN IRPF", amount: 120, kind: "irpf_withholding", confidence: 1, source: "manual" },
     { id: makeId("line"), concept: "Cobee comida", amount: 100, kind: "exempt", confidence: 0.9, source: "manual" },
   ];
+  payslip.initial = snapshotPayslip(payslip);
   return payslip;
 }
 
@@ -436,17 +439,34 @@ export default function App() {
     }
   }
 
-  function exportSession() {
-    const blob = new Blob([serializeSession(session)], { type: "application/json" });
+  function downloadJson(fileName: string, content: string) {
+    const blob = new Blob([content], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `nominas-renta-${session.year}.json`;
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  function exportSession() {
+    downloadJson(`nominas-renta-${session.year}.json`, serializeSession(session));
     setNotice({ tone: "ok", text: "Sesión exportada como JSON." });
+  }
+
+  function exportDiagnostic() {
+    if (session.payslips.length === 0) return;
+    const report = buildDiagnosticReport(session, result);
+    downloadJson(`nominas-renta-diagnostico-${session.year}.json`, JSON.stringify(report, null, 2));
+    const missing = session.payslips.filter((payslip) => !payslip.initial).length;
+    setNotice({
+      tone: missing ? "warn" : "ok",
+      text: missing
+        ? `Diagnóstico exportado. ${missing} nómina(s) no tienen estado inicial; vuelve a importar sus PDFs para incluir la comparación.`
+        : "Diagnóstico anónimo exportado.",
+    });
   }
 
   function clearAll() {
@@ -576,6 +596,15 @@ export default function App() {
               <button type="button" className="secondary" onClick={exportSession}>
                 Exportar sesión
               </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={exportDiagnostic}
+                disabled={session.payslips.length === 0}
+                title="JSON anónimo con la detección inicial, tus cambios, totales y avisos"
+              >
+                Exportar diagnóstico
+              </button>
               <input
                 ref={jsonInput}
                 className="visually-hidden"
@@ -650,6 +679,11 @@ export default function App() {
                 los datos de idioma locales. Si un PDF está protegido, la contraseña se pide en un único paso y se
                 guarda solo en memoria hasta cerrar la pestaña; no se incluye en el JSON exportado. No hay servidor,
                 base de datos ni peticiones a APIs. Puedes comprobarlo en la pestaña Red del navegador.
+              </p>
+              <p>
+                <strong>Exportar diagnóstico</strong> genera un JSON anónimo con la detección inicial, tus cambios,
+                totales y avisos. Omite la etiqueta, la empresa, el fichero y los identificadores, y redacta correos,
+                DNI/NIE, IBAN y teléfonos en los textos. Revisa los conceptos antes de compartirlo.
               </p>
               {passwordCount > 0 ? (
                 <button type="button" className="secondary" onClick={forgetPasswords}>
