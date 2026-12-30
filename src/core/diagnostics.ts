@@ -15,6 +15,7 @@ export interface DiagnosticLine {
   kind: LineKind;
   confidence: number;
   source: PayslipLine["source"];
+  redacted?: boolean;
 }
 
 export interface DiagnosticSnapshot {
@@ -93,20 +94,25 @@ export function anonymizeText(value: string): string {
   return REDACTIONS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value);
 }
 
-function toDiagnosticLine(line: PayslipLine, ref: string): DiagnosticLine {
+const REDACTED_CONCEPT = "[concepto anonimizado]";
+
+function toDiagnosticLine(line: PayslipLine, ref: string, forceRedacted = false): DiagnosticLine {
+  const redacted = forceRedacted || line.redacted === true;
   return {
     ref,
-    concept: anonymizeText(line.concept),
+    concept: redacted ? REDACTED_CONCEPT : anonymizeText(line.concept),
     amount: line.amount,
     kind: line.kind,
     confidence: line.confidence,
     source: line.source,
+    ...(redacted ? { redacted: true } : {}),
   };
 }
 
-function toDiagnosticValue(line: PayslipLine): DiagnosticValue {
+function toDiagnosticValue(line: PayslipLine, forceRedacted = false): DiagnosticValue {
+  const redacted = forceRedacted || line.redacted === true;
   return {
-    concept: anonymizeText(line.concept),
+    concept: redacted ? REDACTED_CONCEPT : anonymizeText(line.concept),
     amount: line.amount,
     kind: line.kind,
   };
@@ -115,12 +121,13 @@ function toDiagnosticValue(line: PayslipLine): DiagnosticValue {
 function toSnapshot(
   snapshot: PayslipSnapshot,
   refs: Map<string, string> | null,
+  redactedIds?: Set<string>,
 ): DiagnosticSnapshot {
   return {
     lines: snapshot.lines.map((line, index) => {
       const ref = refs ? `L${index + 1}` : `N${index + 1}`;
       if (refs) refs.set(line.id, ref);
-      return toDiagnosticLine(line, ref);
+      return toDiagnosticLine(line, ref, redactedIds?.has(line.id) ?? false);
     }),
     irpfBase: snapshot.irpfBase,
     netPay: snapshot.netPay,
@@ -132,7 +139,8 @@ function toSnapshot(
 function toPayslipDiagnostic(payslip: Payslip, index: number): DiagnosticPayslip {
   const initialSnapshot = payslip.initial ?? null;
   const refs = new Map<string, string>();
-  const initial = initialSnapshot ? toSnapshot(initialSnapshot, refs) : null;
+  const redactedIds = new Set(payslip.lines.filter((line) => line.redacted).map((line) => line.id));
+  const initial = initialSnapshot ? toSnapshot(initialSnapshot, refs, redactedIds) : null;
 
   let addedCount = 0;
   const currentRefs = new Map<string, string>();
@@ -159,8 +167,9 @@ function toPayslipDiagnostic(payslip: Payslip, index: number): DiagnosticPayslip
         return;
       }
 
-      const beforeConcept = anonymizeText(line.concept);
-      const afterConcept = anonymizeText(currentLine.concept);
+      const beforeRedacted = line.redacted === true || currentLine.redacted === true;
+      const beforeConcept = beforeRedacted ? REDACTED_CONCEPT : anonymizeText(line.concept);
+      const afterConcept = beforeRedacted ? REDACTED_CONCEPT : anonymizeText(currentLine.concept);
       if (beforeConcept !== afterConcept) {
         changes.push({ line: ref, change: "concept", before: beforeConcept, after: afterConcept });
       }
@@ -212,7 +221,7 @@ export function buildDiagnosticReport(session: Session, result: AggregateResult)
     format: "nominas-renta-diagnostic",
     version: 1,
     privacy:
-      "Se omiten etiqueta, empresa, fichero e identificadores. Los textos con correo, DNI/NIE, IBAN, teléfono o tarjeta se redactan. Revisa los conceptos antes de compartir.",
+      "Se omiten etiqueta, empresa, fichero e identificadores. Los textos con correo, DNI/NIE, IBAN, teléfono o tarjeta se redactan. Las líneas marcadas como anonimizadas ocultan su concepto. Revisa los conceptos antes de compartir.",
     year: session.year,
     payslips: session.payslips.map(toPayslipDiagnostic),
     summary: {

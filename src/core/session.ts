@@ -33,6 +33,7 @@ function parseLine(raw: unknown): PayslipLine {
     kind: raw.kind as LineKind,
     confidence: raw.confidence,
     source: raw.source as PayslipLine["source"],
+    ...(raw.redacted === true ? { redacted: true } : {}),
   };
 }
 

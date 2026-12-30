@@ -62,6 +62,26 @@ describe("diagnostics", () => {
     expect(anonymizeText("Teléfono 612345678")).toContain("[teléfono]");
   });
 
+  it("redacts only the lines marked by the user in initial, current and changes", () => {
+    const payslip: Payslip = {
+      ...basePayslip,
+      lines: basePayslip.lines.map((line) => (line.id === "l1" ? { ...line, redacted: true } : line)),
+    };
+    const session: Session = { version: 1, year: 2026, payslips: [payslip] };
+    const report = buildDiagnosticReport(session, aggregate(session.payslips));
+    const result = report.payslips[0];
+
+    expect(result.initial?.lines[0].concept).toBe("[concepto anonimizado]");
+    expect(result.current.lines[0].concept).toBe("[concepto anonimizado]");
+    expect(result.current.lines[0].redacted).toBe(true);
+    expect(result.current.lines[1].concept).toBe("Plus transporte");
+    expect(result.changes.some((change) => change.line === "L1" && change.change === "concept")).toBe(false);
+
+    const json = JSON.stringify(report);
+    expect(json).not.toContain("Cobee comida");
+    expect(json).toContain("Plus transporte");
+  });
+
   it("handles sessions without an initial snapshot", () => {
     const legacy: Payslip = {
       ...basePayslip,

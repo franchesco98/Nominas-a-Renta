@@ -301,6 +301,20 @@ export default function App() {
     }));
   }
 
+  function toggleLineRedaction(lineId: string) {
+    updateSelected((payslip) => {
+      const toggle = (line: PayslipLine) =>
+        line.id === lineId ? { ...line, redacted: !line.redacted } : line;
+      return {
+        ...payslip,
+        lines: payslip.lines.map(toggle),
+        initial: payslip.initial
+          ? { ...payslip.initial, lines: payslip.initial.lines.map(toggle) }
+          : payslip.initial,
+      };
+    });
+  }
+
   function removeLine(lineId: string) {
     updateSelected((payslip) => ({
       ...payslip,
@@ -854,15 +868,35 @@ export default function App() {
                           </span>
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="icon-button"
-                            aria-label={`Eliminar ${line.concept}`}
-                            title="Eliminar línea"
-                            onClick={() => removeLine(line.id)}
-                          >
-                            ×
-                          </button>
+                          <div className="line-actions">
+                            <button
+                              type="button"
+                              className="link-button"
+                              aria-label={
+                                line.redacted
+                                  ? `Mostrar ${line.concept} en el diagnóstico`
+                                  : `Anonimizar ${line.concept} en el diagnóstico`
+                              }
+                              aria-pressed={Boolean(line.redacted)}
+                              title={
+                                line.redacted
+                                  ? "Este concepto se ocultará en el JSON de diagnóstico"
+                                  : "Ocultar este concepto en el JSON de diagnóstico"
+                              }
+                              onClick={() => toggleLineRedaction(line.id)}
+                            >
+                              {line.redacted ? "Mostrar" : "Anonimizar"}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={`Eliminar ${line.concept}`}
+                              title="Eliminar línea"
+                              onClick={() => removeLine(line.id)}
+                            >
+                              ×
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

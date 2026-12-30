@@ -353,6 +353,13 @@ button.danger-link {
   font-weight: 650;
 }
 
+.line-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
 button.icon-button {
   background: transparent;
   color: var(--muted);

@@ -48,6 +48,19 @@ describe("session", () => {
     expect(parseSession(serializeSession(withInitial))).toEqual(withInitial);
   });
 
+  it("round-trips a line marked for diagnostic redaction", () => {
+    const redacted: Session = {
+      ...session,
+      payslips: [
+        {
+          ...session.payslips[0],
+          lines: [{ ...session.payslips[0].lines[0], redacted: true }],
+        },
+      ],
+    };
+    expect(parseSession(serializeSession(redacted))).toEqual(redacted);
+  });
+
   it("rejects a different version", () => {
     expect(() => parseSession(JSON.stringify({ version: 2, year: 2026, payslips: [] }))).toThrow(
       "Versión de sesión no soportada",

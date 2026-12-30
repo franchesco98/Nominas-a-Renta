@@ -67,6 +67,7 @@ export interface PayslipLine {
   kind: LineKind;
   confidence: number;
   source: LineSource;
+  redacted?: boolean;
 }
 
 export interface PayslipSnapshot {
