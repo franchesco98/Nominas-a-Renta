@@ -38,6 +38,13 @@ function fileKey(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
+function fileStamp(date = new Date()): string {
+  const pad = (value: number, size = 2) => String(value).padStart(size, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(
+    date.getMinutes(),
+  )}${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
+}
+
 function AmountInput({
   value,
   onChange,
@@ -459,7 +466,10 @@ export default function App() {
   function exportDiagnostic() {
     if (session.payslips.length === 0) return;
     const report = buildDiagnosticReport(session, result);
-    downloadJson(`nominas-renta-diagnostico-${session.year}.json`, JSON.stringify(report, null, 2));
+    downloadJson(
+      `nominas-renta-diagnostico-${session.year}-${fileStamp()}.json`,
+      JSON.stringify(report, null, 2),
+    );
     const missing = session.payslips.filter((payslip) => !payslip.initial).length;
     setNotice({
       tone: missing ? "warn" : "ok",
