@@ -459,7 +459,7 @@ export default function App() {
   }
 
   function exportSession() {
-    downloadJson(`nominas-renta-${session.year}.json`, serializeSession(session));
+    downloadJson(`nominas-renta-${session.year}-${fileStamp()}.json`, serializeSession(session));
     setNotice({ tone: "ok", text: "Sesión exportada como JSON." });
   }
 
