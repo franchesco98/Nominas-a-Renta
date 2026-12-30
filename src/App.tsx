@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { aggregate } from "./core/aggregate";
+import { PdfPasswordError, rememberPassword, type PdfPasswordFailure } from "./core/password";
 import { parseSession, serializeSession } from "./core/session";
 import { parseAmount } from "./core/text";
 import {
@@ -23,6 +24,16 @@ import { MONTH_LABELS, formatEuro, formatPlain } from "./ui/format";
 interface Notice {
   tone: "ok" | "warn" | "error";
   text: string;
+}
+
+interface LockedFile {
+  file: File;
+  key: string;
+  reason: PdfPasswordFailure;
+}
+
+function fileKey(file: File): string {
+  return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
 function AmountInput({
@@ -91,11 +102,156 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [lockedFiles, setLockedFiles] = useState<LockedFile[]>([]);
+  const [commonPassword, setCommonPassword] = useState("");
+  const [filePasswords, setFilePasswords] = useState<Record<string, string>>({});
+  const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [passwordCount, setPasswordCount] = useState(0);
+  const passwordCache = useRef<string[]>([]);
   const pdfInput = useRef<HTMLInputElement>(null);
   const jsonInput = useRef<HTMLInputElement>(null);
 
   const result = useMemo(() => aggregate(session.payslips), [session.payslips]);
   const selected = session.payslips.find((payslip) => payslip.id === selectedId) ?? null;
+
+  useEffect(() => {
+    const clearPasswords = () => {
+      passwordCache.current = [];
+    };
+    window.addEventListener("pagehide", clearPasswords);
+    return () => window.removeEventListener("pagehide", clearPasswords);
+  }, []);
+
+  function forgetCachedPasswords() {
+    passwordCache.current = [];
+    setPasswordCount(0);
+  }
+
+  function forgetPasswords() {
+    forgetCachedPasswords();
+    setNotice({ tone: "ok", text: "Contraseñas olvidadas." });
+  }
+
+  function cachePassword(password: string) {
+    const next = rememberPassword(passwordCache.current, password);
+    if (next.length === passwordCache.current.length) return;
+    passwordCache.current = next;
+    setPasswordCount(next.length);
+  }
+
+  function addImportedPayslips(imported: Payslip[]) {
+    if (!imported.length) return;
+    setSession((current) => ({ ...current, payslips: [...current.payslips, ...imported] }));
+    setSelectedId(imported[0].id);
+  }
+
+  async function unlockFiles(targets: LockedFile[], password: string) {
+    const imported: Payslip[] = [];
+    const failures: Record<string, string> = {};
+    const problems: string[] = [];
+
+    let importPdf: typeof import("./lib/pdf").importPayslipFromPdf;
+    try {
+      ({ importPayslipFromPdf: importPdf } = await import("./lib/pdf"));
+    } catch {
+      setNotice({ tone: "error", text: "No se pudo cargar el lector de PDF." });
+      return null;
+    }
+
+    for (const target of targets) {
+      try {
+        const importedResult = await importPdf(target.file, session.year, password);
+        if (!importedResult.payslip) {
+          failures[target.key] = "No se pudo construir la nómina.";
+          continue;
+        }
+        imported.push(importedResult.payslip);
+        if (importedResult.payslip.lines.length === 0) {
+          problems.push(`${target.file.name}: no se detectaron líneas con importe`);
+        } else if (importedResult.reviewCount > 0) {
+          problems.push(
+            `${target.file.name}: ${importedResult.reviewCount} ${importedResult.reviewCount === 1 ? "línea" : "líneas"} para revisar`,
+          );
+        }
+      } catch (error) {
+        if (error instanceof PdfPasswordError) {
+          failures[target.key] = error.reason === "incorrect" ? "Contraseña incorrecta." : "Necesita contraseña.";
+        } else {
+          failures[target.key] = error instanceof Error ? error.message : "Error al leer el PDF.";
+        }
+      }
+    }
+
+    return { imported, failures, problems };
+  }
+
+  async function attemptUnlock(targets: LockedFile[], password: string): Promise<boolean> {
+    setBusy(true);
+    setModalError(null);
+    try {
+      const outcome = await unlockFiles(targets, password);
+      if (!outcome) return false;
+
+      const succeededKeys = new Set(targets.filter((target) => !outcome.failures[target.key]).map((target) => target.key));
+      if (outcome.imported.length) {
+        addImportedPayslips(outcome.imported);
+        cachePassword(password);
+      }
+      setLockedFiles((current) => current.filter((item) => !succeededKeys.has(item.key)));
+      setPasswordErrors((current) => {
+        const next = { ...current };
+        for (const key of succeededKeys) delete next[key];
+        for (const [key, message] of Object.entries(outcome.failures)) next[key] = message;
+        return next;
+      });
+      setFilePasswords((current) => {
+        const next = { ...current };
+        for (const target of targets) delete next[target.key];
+        return next;
+      });
+
+      if (outcome.imported.length) {
+        const suffix = outcome.problems.length ? ` · ${outcome.problems.join(" · ")}` : "";
+        setNotice({ tone: outcome.problems.length ? "warn" : "ok", text: `${outcome.imported.length} nómina(s) importada(s).${suffix}` });
+      }
+      return outcome.imported.length > 0;
+    } finally {
+      setBusy(false);
+    }
+    return false;
+  }
+
+  async function handleCommonPassword() {
+    if (!commonPassword) {
+      setModalError("Introduce una contraseña.");
+      return;
+    }
+    const password = commonPassword;
+    setCommonPassword("");
+    const opened = await attemptUnlock(lockedFiles, password);
+    if (!opened) setModalError("Ningún PDF pendiente se abrió con esa contraseña.");
+  }
+
+  async function handleFilePassword(key: string) {
+    const target = lockedFiles.find((item) => item.key === key);
+    const password = filePasswords[key] ?? "";
+    if (!target) return;
+    if (!password) {
+      setPasswordErrors((current) => ({ ...current, [key]: "Introduce una contraseña." }));
+      return;
+    }
+    await attemptUnlock([target], password);
+  }
+
+  function skipLockedFiles() {
+    setLockedFiles([]);
+    setCommonPassword("");
+    setFilePasswords({});
+    setPasswordErrors({});
+    setModalError(null);
+    setNotice({ tone: "warn", text: "Se omitieron los PDFs protegidos." });
+  }
 
   function updateSelected(updater: (payslip: Payslip) => Payslip) {
     if (!selectedId) return;
@@ -184,43 +340,81 @@ export default function App() {
 
     const imported: Payslip[] = [];
     const problems: string[] = [];
+    const locked: LockedFile[] = [];
 
     for (const file of files) {
+      let importedResult: Awaited<ReturnType<typeof importPdf>> | null = null;
+      let passwordReason: PdfPasswordFailure | null = null;
+
       try {
-        const importedResult = await importPdf(file, session.year);
-        if (importedResult.needsOcr) {
-          problems.push(`${file.name}: sin capa de texto y OCR no disponible`);
-          continue;
-        }
-        if (!importedResult.payslip) {
-          problems.push(`${file.name}: no se pudo construir la nómina`);
-          continue;
-        }
-        imported.push(importedResult.payslip);
-        if (importedResult.payslip.lines.length === 0) {
-          problems.push(`${file.name}: no se detectaron líneas con importe`);
-        } else if (importedResult.reviewCount > 0) {
-          problems.push(
-            `${file.name}: ${importedResult.reviewCount} ${importedResult.reviewCount === 1 ? "línea" : "líneas"} para revisar`,
-          );
-        }
+        importedResult = await importPdf(file, session.year);
       } catch (error) {
-        problems.push(`${file.name}: ${error instanceof Error ? error.message : "error al leer el PDF"}`);
+        if (error instanceof PdfPasswordError) {
+          passwordReason = error.reason;
+        } else {
+          problems.push(`${file.name}: ${error instanceof Error ? error.message : "error al leer el PDF"}`);
+          continue;
+        }
+      }
+
+      if (!importedResult && passwordReason) {
+        for (const password of passwordCache.current) {
+          try {
+            importedResult = await importPdf(file, session.year, password);
+            passwordReason = null;
+            break;
+          } catch (error) {
+            if (error instanceof PdfPasswordError) {
+              continue;
+            }
+            problems.push(`${file.name}: ${error instanceof Error ? error.message : "error al leer el PDF"}`);
+            passwordReason = null;
+            break;
+          }
+        }
+      }
+
+      if (!importedResult) {
+        if (passwordReason) locked.push({ file, key: fileKey(file), reason: passwordReason });
+        continue;
+      }
+      if (importedResult.needsOcr) {
+        problems.push(`${file.name}: sin capa de texto y OCR no disponible`);
+        continue;
+      }
+      if (!importedResult.payslip) {
+        problems.push(`${file.name}: no se pudo construir la nómina`);
+        continue;
+      }
+      imported.push(importedResult.payslip);
+      if (importedResult.payslip.lines.length === 0) {
+        problems.push(`${file.name}: no se detectaron líneas con importe`);
+      } else if (importedResult.reviewCount > 0) {
+        problems.push(
+          `${file.name}: ${importedResult.reviewCount} ${importedResult.reviewCount === 1 ? "línea" : "líneas"} para revisar`,
+        );
       }
     }
 
-    if (imported.length) {
-      setSession((current) => ({ ...current, payslips: [...current.payslips, ...imported] }));
-      setSelectedId(imported[0].id);
+    if (imported.length) addImportedPayslips(imported);
+
+    if (locked.length) {
+      setLockedFiles(locked);
+      setCommonPassword("");
+      setFilePasswords({});
+      setPasswordErrors({});
+      setModalError(null);
     }
 
-    if (problems.length) {
-      setNotice({
-        tone: imported.length ? "warn" : "error",
-        text: `${imported.length ? `${imported.length} nómina(s) importada(s). ` : ""}${problems.join(" · ")}`,
-      });
+    const noticeParts: string[] = [];
+    if (imported.length) noticeParts.push(`${imported.length} nómina(s) importada(s).`);
+    if (locked.length) noticeParts.push(`${locked.length} PDF(s) necesitan contraseña.`);
+    if (problems.length) noticeParts.push(problems.join(" · "));
+
+    if (noticeParts.length) {
+      setNotice({ tone: imported.length ? "warn" : "error", text: noticeParts.join(" · ") });
     } else {
-      setNotice({ tone: "ok", text: `${imported.length} nómina(s) importada(s).` });
+      setNotice({ tone: "ok", text: "No se encontraron nóminas que importar." });
     }
     setBusy(false);
   }
@@ -230,6 +424,12 @@ export default function App() {
       const parsed = parseSession(await file.text());
       setSession(parsed);
       setSelectedId(parsed.payslips[0]?.id ?? null);
+      setLockedFiles([]);
+      setCommonPassword("");
+      setFilePasswords({});
+      setPasswordErrors({});
+      setModalError(null);
+      forgetCachedPasswords();
       setNotice({ tone: "ok", text: `Sesión importada: ${parsed.payslips.length} nómina(s).` });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "No se pudo importar la sesión." });
@@ -253,6 +453,12 @@ export default function App() {
     if (!window.confirm("¿Borrar todas las nóminas de esta sesión?")) return;
     setSession(emptySession(session.year));
     setSelectedId(null);
+    setLockedFiles([]);
+    setCommonPassword("");
+    setFilePasswords({});
+    setPasswordErrors({});
+    setModalError(null);
+    forgetCachedPasswords();
     setNotice(null);
   }
 
@@ -338,7 +544,8 @@ export default function App() {
             >
               <p>Arrastra aquí uno o varios PDF.</p>
               <p className="muted">
-                Solo se leen en esta pestaña. Si el PDF es una imagen, se aplica OCR local automáticamente.
+                Solo se leen en esta pestaña. Si el PDF es una imagen, se aplica OCR local automáticamente. Si está
+                protegido, se pide la contraseña.
               </p>
               <input
                 ref={pdfInput}
@@ -440,9 +647,15 @@ export default function App() {
               <p>
                 El PDF se lee con <code>pdf.js</code> dentro de esta pestaña y las líneas se procesan aquí mismo.
                 Si no hay capa de texto, el OCR de <code>Tesseract.js</code> se ejecuta también en el navegador con
-                los datos de idioma locales. No hay servidor, base de datos ni peticiones a APIs. Puedes comprobarlo
-                en la pestaña Red del navegador. Exportar sesión descarga un JSON local; no lo envía a ninguna parte.
+                los datos de idioma locales. Si un PDF está protegido, la contraseña se pide en un único paso y se
+                guarda solo en memoria hasta cerrar la pestaña; no se incluye en el JSON exportado. No hay servidor,
+                base de datos ni peticiones a APIs. Puedes comprobarlo en la pestaña Red del navegador.
               </p>
+              {passwordCount > 0 ? (
+                <button type="button" className="secondary" onClick={forgetPasswords}>
+                  Olvidar {passwordCount} contraseña(s)
+                </button>
+              ) : null}
             </details>
           </section>
         </aside>
@@ -613,6 +826,93 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {lockedFiles.length > 0 ? (
+        <div className="modal-backdrop">
+          <section className="modal" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title">
+            <h2 id="password-dialog-title">PDFs protegidos</h2>
+            <p className="muted">
+              {lockedFiles.length} archivo(s) necesitan contraseña. Prueba una contraseña común en todos o
+              introduce una por archivo. Las contraseñas solo se guardan en memoria hasta cerrar la pestaña.
+            </p>
+
+            <div className="password-common">
+              <label>
+                Contraseña común
+                <input
+                  type="password"
+                  autoComplete="off"
+                  autoFocus
+                  value={commonPassword}
+                  disabled={busy}
+                  onChange={(event) => setCommonPassword(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void handleCommonPassword();
+                  }}
+                />
+              </label>
+              <button type="button" disabled={busy || !commonPassword} onClick={() => void handleCommonPassword()}>
+                {busy ? "Comprobando…" : "Probar en todos"}
+              </button>
+            </div>
+
+            {modalError ? (
+              <p className="modal-error" role="alert">
+                {modalError}
+              </p>
+            ) : null}
+
+            <ul className="locked-list">
+              {lockedFiles.map((item) => (
+                <li key={item.key}>
+                  <div className="locked-file">
+                    <strong>{item.file.name}</strong>
+                    <small>{item.reason === "incorrect" ? "Contraseña incorrecta" : "Necesita contraseña"}</small>
+                  </div>
+                  <div className="locked-controls">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      aria-label={`Contraseña para ${item.file.name}`}
+                      value={filePasswords[item.key] ?? ""}
+                      disabled={busy}
+                      onChange={(event) =>
+                        setFilePasswords((current) => ({ ...current, [item.key]: event.target.value }))
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void handleFilePassword(item.key);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || !(filePasswords[item.key] ?? "")}
+                      onClick={() => void handleFilePassword(item.key)}
+                    >
+                      Abrir
+                    </button>
+                  </div>
+                  {passwordErrors[item.key] ? (
+                    <p className="field-error" role="alert">
+                      {passwordErrors[item.key]}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+
+            <div className="modal-actions">
+              <button type="button" className="secondary" disabled={busy} onClick={skipLockedFiles}>
+                Omitir estos PDFs
+              </button>
+              {passwordCount > 0 ? (
+                <button type="button" className="danger-link" disabled={busy} onClick={forgetPasswords}>
+                  Olvidar contraseñas guardadas
+                </button>
+              ) : null}
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       <footer className="footer">
         <p>

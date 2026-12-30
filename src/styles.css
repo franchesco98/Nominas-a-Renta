@@ -622,6 +622,92 @@ button.icon-button:hover {
   font-size: 0.78rem;
 }
 
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(9, 18, 12, 0.55);
+}
+
+.modal {
+  display: grid;
+  gap: 0.85rem;
+  width: min(640px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.28);
+}
+
+.modal h2 {
+  margin: 0;
+}
+
+.password-common,
+.locked-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.password-common label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.locked-list {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.locked-list li {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.locked-file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+  align-items: baseline;
+}
+
+.locked-file strong {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.modal-error,
+.field-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 0.82rem;
+}
+
 .visually-hidden {
   position: absolute !important;
   width: 1px !important;
@@ -685,5 +771,10 @@ button.icon-button:hover {
 
   .editor-head {
     flex-direction: column;
+  }
+
+  .password-common,
+  .locked-controls {
+    grid-template-columns: 1fr;
   }
 }
