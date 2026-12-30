@@ -1,7 +1,8 @@
 import { buildPayslipFromTextLines, groupIntoLines, type RawTextItem, type TextLine } from "../core/layout";
+import { PdfPasswordError } from "../core/password";
 import { isLikelyUsefulText } from "../core/text";
 import type { Payslip } from "../core/types";
-import { getDocument } from "./pdfjs";
+import { openPdf, passwordFailure } from "./pdfjs";
 
 export interface PdfExtraction {
   lines: TextLine[];
@@ -9,15 +10,12 @@ export interface PdfExtraction {
   pageCount: number;
 }
 
-export async function extractTextFromPdf(file: File): Promise<PdfExtraction> {
+export async function extractTextFromPdf(file: File, password?: string): Promise<PdfExtraction> {
   const data = new Uint8Array(await file.arrayBuffer());
-  const loadingTask = getDocument({
-    data,
-    useWorkerFetch: false,
-  });
-  const document = await loadingTask.promise;
+  const loadingTask = openPdf(data, password);
 
   try {
+    const document = await loadingTask.promise;
     const items: RawTextItem[] = [];
     const texts: string[] = [];
 
@@ -48,6 +46,10 @@ export async function extractTextFromPdf(file: File): Promise<PdfExtraction> {
       text: texts.join(" "),
       pageCount: document.numPages,
     };
+  } catch (error) {
+    const reason = passwordFailure(error);
+    if (reason) throw new PdfPasswordError(reason);
+    throw error;
   } finally {
     await loadingTask.destroy();
   }
@@ -61,12 +63,12 @@ export interface PdfImportResult {
   textLength: number;
 }
 
-export async function importPayslipFromPdf(file: File, year: number): Promise<PdfImportResult> {
-  const extraction = await extractTextFromPdf(file);
+export async function importPayslipFromPdf(file: File, year: number, password?: string): Promise<PdfImportResult> {
+  const extraction = await extractTextFromPdf(file, password);
 
   if (!isLikelyUsefulText(extraction.text)) {
     const { importPayslipFromOcr } = await import("./ocr");
-    return importPayslipFromOcr(file, year);
+    return importPayslipFromOcr(file, year, password);
   }
 
   const { payslip, reviewCount } = buildPayslipFromTextLines(extraction.lines, {

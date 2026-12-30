@@ -3,8 +3,9 @@ import workerSrc from "tesseract.js/dist/worker.min.js?url";
 import coreSrc from "tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url";
 import { buildPayslipFromTextLines, type TextLine } from "../core/layout";
 import { ocrWordsToLines, type OcrWord } from "../core/ocr";
+import { PdfPasswordError } from "../core/password";
 import type { PdfImportResult } from "./pdf";
-import { getDocument } from "./pdfjs";
+import { openPdf, passwordFailure } from "./pdfjs";
 
 interface OcrBox {
   x0: number;
@@ -62,13 +63,13 @@ function fallbackLines(data: OcrPageData, pageNumber: number, pageHeight: number
   }));
 }
 
-export async function importPayslipFromOcr(file: File, year: number): Promise<PdfImportResult> {
+export async function importPayslipFromOcr(file: File, year: number, password?: string): Promise<PdfImportResult> {
   const data = new Uint8Array(await file.arrayBuffer());
-  const loadingTask = getDocument({ data, useWorkerFetch: false });
-  const pdf = await loadingTask.promise;
+  const loadingTask = openPdf(data, password);
   let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
 
   try {
+    const pdf = await loadingTask.promise;
     worker = await createWorker("spa", OEM.LSTM_ONLY, {
       workerPath: workerSrc,
       corePath: coreSrc,
@@ -121,6 +122,10 @@ export async function importPayslipFromOcr(file: File, year: number): Promise<Pd
       pageCount: pdf.numPages,
       textLength,
     };
+  } catch (error) {
+    const reason = passwordFailure(error);
+    if (reason) throw new PdfPasswordError(reason);
+    throw error;
   } finally {
     if (worker) await worker.terminate();
     await loadingTask.destroy();
