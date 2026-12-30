@@ -91,6 +91,13 @@ const RULES: Rule[] = [
     sections: ["deducciones"],
   },
   {
+    kind: "in_kind_deduction",
+    pattern: /\b(en especie|producto en especie|retribucion en especie|salario en especie)\b/,
+    confidence: 0.9,
+    reason: "Contrapartida en deducciones de retribución en especie; no suma a 0004",
+    sections: ["deducciones"],
+  },
+  {
     kind: "in_kind",
     pattern: /\b(en especie|producto en especie|retribucion en especie|salario en especie)\b/,
     confidence: 0.95,

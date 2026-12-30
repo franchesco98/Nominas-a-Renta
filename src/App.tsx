@@ -95,6 +95,8 @@ function makeDemoPayslip(year: number): Payslip {
   payslip.provider = "Ejemplo";
   payslip.irpfBase = 1700;
   payslip.netPay = 1430;
+  payslip.totalDevengos = 1800;
+  payslip.totalDeducciones = 270;
   payslip.lines = [
     { id: makeId("line"), concept: "Salario base", amount: 1500, kind: "monetary", confidence: 1, source: "manual" },
     { id: makeId("line"), concept: "Plus convenio", amount: 200, kind: "monetary", confidence: 1, source: "manual" },
@@ -769,6 +771,22 @@ export default function App() {
                     ariaLabel="Neto a percibir"
                     value={selected.netPay}
                     onChange={(value) => patchSelected({ netPay: value })}
+                  />
+                </label>
+                <label>
+                  Total devengos
+                  <AmountInput
+                    ariaLabel="Total devengos"
+                    value={selected.totalDevengos}
+                    onChange={(value) => patchSelected({ totalDevengos: value })}
+                  />
+                </label>
+                <label>
+                  Total deducciones
+                  <AmountInput
+                    ariaLabel="Total deducciones"
+                    value={selected.totalDeducciones}
+                    onChange={(value) => patchSelected({ totalDeducciones: value })}
                   />
                 </label>
               </div>

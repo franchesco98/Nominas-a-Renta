@@ -15,6 +15,8 @@ const session: Session = {
       sourceFile: "enero.pdf",
       irpfBase: 1700,
       netPay: 1430,
+      totalDevengos: null,
+      totalDeducciones: null,
       lines: [
         { id: "l1", concept: "Salario base", amount: 1500, kind: "monetary", confidence: 0.9, source: "pdf" },
       ],
@@ -37,6 +39,8 @@ describe("session", () => {
             lines: session.payslips[0].lines.map((line) => ({ ...line })),
             irpfBase: 1700,
             netPay: 1430,
+            totalDevengos: 1700,
+            totalDeducciones: 270,
           },
         },
       ],

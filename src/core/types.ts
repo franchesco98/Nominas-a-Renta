@@ -21,6 +21,7 @@ export const LINE_KINDS = [
   "ss_employee",
   "irpf_withholding",
   "exempt",
+  "in_kind_deduction",
   "employer_cost",
   "intermediate_base",
   "other_deduction",
@@ -35,6 +36,7 @@ export const KIND_LABELS: Record<LineKind, string> = {
   ss_employee: "SS empleado (0013)",
   irpf_withholding: "Retención IRPF (0596)",
   exempt: "Exenta / no computa",
+  in_kind_deduction: "Deducción en especie (no afecta al neto)",
   employer_cost: "Coste empresa (ignorar)",
   intermediate_base: "Base intermedia (ignorar)",
   other_deduction: "Otra deducción (solo neto)",
@@ -48,6 +50,7 @@ export const KIND_TO_BOX: Record<LineKind, BoxId | null> = {
   ss_employee: "0013",
   irpf_withholding: "0596",
   exempt: null,
+  in_kind_deduction: null,
   employer_cost: null,
   intermediate_base: null,
   other_deduction: null,
@@ -70,6 +73,8 @@ export interface PayslipSnapshot {
   lines: PayslipLine[];
   irpfBase: number | null;
   netPay: number | null;
+  totalDevengos: number | null;
+  totalDeducciones: number | null;
 }
 
 export interface Payslip {
@@ -82,6 +87,8 @@ export interface Payslip {
   lines: PayslipLine[];
   irpfBase: number | null;
   netPay: number | null;
+  totalDevengos: number | null;
+  totalDeducciones: number | null;
   initial?: PayslipSnapshot;
 }
 
@@ -106,6 +113,7 @@ export interface AggregateResult {
   employerCost: number;
   intermediateBases: number;
   otherDeductions: number;
+  inKindDeductions: number;
   unknownCount: number;
   issues: ValidationIssue[];
 }
@@ -120,6 +128,8 @@ export function snapshotPayslip(payslip: Payslip): PayslipSnapshot {
     lines: payslip.lines.map((line) => ({ ...line })),
     irpfBase: payslip.irpfBase,
     netPay: payslip.netPay,
+    totalDevengos: payslip.totalDevengos,
+    totalDeducciones: payslip.totalDeducciones,
   };
 }
 
@@ -134,6 +144,8 @@ export function emptyPayslip(year: number, month: number | null = null): Payslip
     lines: [],
     irpfBase: null,
     netPay: null,
+    totalDevengos: null,
+    totalDeducciones: null,
   };
   payslip.initial = snapshotPayslip(payslip);
   return payslip;

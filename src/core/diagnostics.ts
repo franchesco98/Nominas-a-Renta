@@ -21,6 +21,8 @@ export interface DiagnosticSnapshot {
   lines: DiagnosticLine[];
   irpfBase: number | null;
   netPay: number | null;
+  totalDevengos: number | null;
+  totalDeducciones: number | null;
 }
 
 export interface DiagnosticValue {
@@ -37,7 +39,7 @@ export interface DiagnosticChange {
 }
 
 export interface DiagnosticAnchorChange {
-  field: "irpfBase" | "netPay";
+  field: "irpfBase" | "netPay" | "totalDevengos" | "totalDeducciones";
   before: number | null;
   after: number | null;
 }
@@ -73,6 +75,7 @@ export interface DiagnosticReport {
     employerCost: number;
     intermediateBases: number;
     otherDeductions: number;
+    inKindDeductions: number;
     unknownCount: number;
   };
   issues: DiagnosticIssue[];
@@ -121,6 +124,8 @@ function toSnapshot(
     }),
     irpfBase: snapshot.irpfBase,
     netPay: snapshot.netPay,
+    totalDevengos: snapshot.totalDevengos,
+    totalDeducciones: snapshot.totalDeducciones,
   };
 }
 
@@ -139,6 +144,8 @@ function toPayslipDiagnostic(payslip: Payslip, index: number): DiagnosticPayslip
     }),
     irpfBase: payslip.irpfBase,
     netPay: payslip.netPay,
+    totalDevengos: payslip.totalDevengos,
+    totalDeducciones: payslip.totalDeducciones,
   };
 
   const changes: DiagnosticChange[] = [];
@@ -179,7 +186,7 @@ function toPayslipDiagnostic(payslip: Payslip, index: number): DiagnosticPayslip
 
   const anchorChanges: DiagnosticAnchorChange[] = [];
   if (initialSnapshot) {
-    for (const field of ["irpfBase", "netPay"] as const) {
+    for (const field of ["irpfBase", "netPay", "totalDevengos", "totalDeducciones"] as const) {
       if (initialSnapshot[field] !== payslip[field]) {
         anchorChanges.push({ field, before: initialSnapshot[field], after: payslip[field] });
       }
@@ -215,6 +222,7 @@ export function buildDiagnosticReport(session: Session, result: AggregateResult)
       employerCost: result.employerCost,
       intermediateBases: result.intermediateBases,
       otherDeductions: result.otherDeductions,
+      inKindDeductions: result.inKindDeductions,
       unknownCount: result.unknownCount,
     },
     issues: result.issues.map((issue) => ({

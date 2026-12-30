@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayslipFromTextLines, extractFooterAnchors, groupIntoLines, type RawTextItem } from "./layout";
+import { buildPayslipFromRawItems, buildPayslipFromTextLines, extractFooterAnchors, groupIntoLines, type RawTextItem } from "./layout";
 
 const item = (str: string, x: number, y: number, page = 1): RawTextItem => ({
   str,
@@ -58,7 +58,7 @@ describe("extractFooterAnchors", () => {
       { text: "LIQUIDO A PERCIBIR 1.430,00", page: 1, x: 0, y: 10 },
     ]);
 
-    expect(anchors).toEqual({ irpfBase: 1700, netPay: 1430 });
+    expect(anchors).toEqual({ irpfBase: 1700, netPay: 1430, totalDevengos: null, totalDeducciones: null });
   });
 
   it("reads an amount on the next line when the label is alone", () => {
@@ -68,6 +68,88 @@ describe("extractFooterAnchors", () => {
     ]);
 
     expect(anchors.irpfBase).toBe(1700);
+  });
+});
+
+describe("buildPayslipFromRawItems", () => {
+  const item = (str: string, x: number, y: number, width = 20): RawTextItem => ({
+    str,
+    x,
+    y,
+    width,
+    height: 10,
+    page: 1,
+  });
+
+  it("uses the main table columns for section and totals", () => {
+    const items: RawTextItem[] = [
+      item("CUANTIA", 20, 700),
+      item("PRECIO", 80, 700),
+      item("1", 150, 700),
+      item("CONCEPTO", 190, 700),
+      item("DEVENGO", 420, 700),
+      item("DEDUCCION", 520, 700),
+
+      item("30,00", 20, 680),
+      item("56,1867", 80, 680),
+      item("1", 150, 680),
+      item("SALARIO BASE", 190, 680),
+      item("1.685,60", 450, 680),
+
+      item("30,00", 20, 660),
+      item("7,3333", 80, 660),
+      item("1", 150, 660),
+      item("PRODUCTO EN ESPECIE 2", 190, 660),
+      item("220,00", 450, 660),
+
+      item("30,00", 20, 640),
+      item("0,8333", 80, 640),
+      item("2", 150, 640),
+      item("TELETRABAJO", 190, 640),
+      item("25,00", 450, 640),
+
+      item("30,00", 20, 620),
+      item("7,3333", 80, 620),
+      item("2", 150, 620),
+      item("PRODUCTO EN ESPECIE", 190, 620),
+      item("220,00", 550, 620),
+
+      item("2", 150, 600),
+      item("DTO. CONT. COMUNES 4,85%", 190, 600),
+      item("120,04", 550, 600),
+
+      item("2", 150, 580),
+      item("RETENCION IRPF 15,10%", 190, 580),
+      item("344,28", 550, 580),
+
+      item("TOTAL DEVENGO", 420, 560),
+      item("TOTAL DEDU.", 520, 560),
+      item("2.500,00", 450, 540),
+      item("725,16", 550, 540),
+
+      item("LIQUIDO TOTAL A PERCIBIR", 420, 520),
+      item("1.774,84", 550, 500),
+
+      item("DETERMINACION DE LAS BASES DE COTIZACION", 20, 480),
+      item("CONTINGENCIAS COMUNES", 20, 460),
+      item("2.475,00", 450, 460),
+    ];
+
+    const result = buildPayslipFromRawItems(items, { fileName: "abril.pdf", year: 2026 });
+    expect(result).not.toBeNull();
+    const payslip = result!.payslip;
+
+    expect(payslip.lines.map((line) => [line.concept, line.amount, line.kind])).toEqual([
+      ["SALARIO BASE", 1685.6, "monetary"],
+      ["PRODUCTO EN ESPECIE 2", 220, "in_kind"],
+      ["TELETRABAJO", 25, "monetary"],
+      ["PRODUCTO EN ESPECIE", 220, "in_kind_deduction"],
+      ["DTO. CONT. COMUNES 4,85%", 120.04, "ss_employee"],
+      ["RETENCION IRPF 15,10%", 344.28, "irpf_withholding"],
+    ]);
+    expect(payslip.totalDevengos).toBe(2500);
+    expect(payslip.totalDeducciones).toBe(725.16);
+    expect(payslip.netPay).toBe(1774.84);
   });
 });
 

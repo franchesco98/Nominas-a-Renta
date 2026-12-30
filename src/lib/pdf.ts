@@ -1,4 +1,10 @@
-import { buildPayslipFromTextLines, groupIntoLines, type RawTextItem, type TextLine } from "../core/layout";
+import {
+  buildPayslipFromRawItems,
+  buildPayslipFromTextLines,
+  groupIntoLines,
+  type RawTextItem,
+  type TextLine,
+} from "../core/layout";
 import { PdfPasswordError } from "../core/password";
 import { isLikelyUsefulText } from "../core/text";
 import type { Payslip } from "../core/types";
@@ -6,6 +12,7 @@ import { openPdf, passwordFailure } from "./pdfjs";
 
 export interface PdfExtraction {
   lines: TextLine[];
+  items: RawTextItem[];
   text: string;
   pageCount: number;
 }
@@ -43,6 +50,7 @@ export async function extractTextFromPdf(file: File, password?: string): Promise
 
     return {
       lines: groupIntoLines(items),
+      items,
       text: texts.join(" "),
       pageCount: document.numPages,
     };
@@ -71,10 +79,15 @@ export async function importPayslipFromPdf(file: File, year: number, password?: 
     return importPayslipFromOcr(file, year, password);
   }
 
-  const { payslip, reviewCount } = buildPayslipFromTextLines(extraction.lines, {
-    fileName: file.name,
-    year,
-  });
+  const { payslip, reviewCount } =
+    buildPayslipFromRawItems(extraction.items, {
+      fileName: file.name,
+      year,
+    }) ??
+    buildPayslipFromTextLines(extraction.lines, {
+      fileName: file.name,
+      year,
+    });
 
   return {
     payslip,

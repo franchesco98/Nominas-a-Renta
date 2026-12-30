@@ -10,6 +10,12 @@ function isNumberOrNull(value: unknown): value is number | null {
   return value === null || (typeof value === "number" && Number.isFinite(value));
 }
 
+function parseOptionalNumber(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  throw new Error("Total inválido");
+}
+
 function parseLine(raw: unknown): PayslipLine {
   if (!isRecord(raw)) throw new Error("Línea de nómina inválida");
   if (typeof raw.id !== "string" || typeof raw.concept !== "string") throw new Error("Falta el concepto de una línea");
@@ -39,6 +45,8 @@ function parseSnapshot(raw: unknown): PayslipSnapshot {
     lines: raw.lines.map(parseLine),
     irpfBase: raw.irpfBase,
     netPay: raw.netPay,
+    totalDevengos: parseOptionalNumber(raw.totalDevengos),
+    totalDeducciones: parseOptionalNumber(raw.totalDeducciones),
   };
 }
 
@@ -62,6 +70,8 @@ function parsePayslip(raw: unknown): Payslip {
     lines: raw.lines.map(parseLine),
     irpfBase: raw.irpfBase,
     netPay: raw.netPay,
+    totalDevengos: parseOptionalNumber(raw.totalDevengos),
+    totalDeducciones: parseOptionalNumber(raw.totalDeducciones),
   };
 
   if (raw.initial !== undefined && raw.initial !== null) {

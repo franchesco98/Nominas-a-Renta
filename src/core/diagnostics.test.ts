@@ -12,9 +12,13 @@ const basePayslip: Payslip = {
   sourceFile: "javier.pdf",
   irpfBase: 1600,
   netPay: 1400,
+  totalDevengos: 2500,
+  totalDeducciones: 725.16,
   initial: {
     irpfBase: 1500,
     netPay: 1400,
+    totalDevengos: 2500,
+    totalDeducciones: 725.16,
     lines: [
       { id: "l1", concept: "Cobee comida", amount: 100, kind: "exempt", confidence: 0.9, source: "pdf" },
       { id: "l2", concept: "Salario base", amount: 1500, kind: "monetary", confidence: 1, source: "pdf" },

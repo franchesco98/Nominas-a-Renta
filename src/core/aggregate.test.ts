@@ -17,6 +17,8 @@ function payslip(lines: PayslipLine[], overrides: Partial<Payslip> = {}): Paysli
     lines,
     irpfBase: null,
     netPay: null,
+    totalDevengos: null,
+    totalDeducciones: null,
     ...overrides,
   };
 }
@@ -77,5 +79,26 @@ describe("aggregate", () => {
     ]);
 
     expect(result.totals["0003"]).toBe(3100);
+  });
+
+  it("reconciles in-kind pay, its deduction and both declared totals", () => {
+    const result = aggregate([
+      payslip(
+        [
+          line("Salario base", 2280, "monetary"),
+          line("PRODUCTO EN ESPECIE 2", 220, "in_kind"),
+          line("DTO. CONT. COMUNES", 120.04, "ss_employee"),
+          line("DESEMPLEO", 40.84, "ss_employee"),
+          line("RETENCION IRPF", 344.28, "irpf_withholding"),
+          line("PRODUCTO EN ESPECIE", 220, "in_kind_deduction"),
+        ],
+        { totalDevengos: 2500, totalDeducciones: 725.16, netPay: 1774.84 },
+      ),
+    ]);
+
+    expect(result.totals).toEqual({ "0003": 2280, "0004": 220, "0013": 160.88, "0596": 344.28 });
+    expect(result.inKindDeductions).toBe(220);
+    expect(result.otherDeductions).toBe(0);
+    expect(result.issues.map((issue) => issue.code)).toEqual([]);
   });
 });

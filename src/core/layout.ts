@@ -21,6 +21,8 @@ export interface TextLine {
 export interface FooterAnchors {
   irpfBase: number | null;
   netPay: number | null;
+  totalDevengos: number | null;
+  totalDeducciones: number | null;
 }
 
 const ROW_TOLERANCE = 3;
@@ -122,6 +124,8 @@ function findAmountForLine(lines: TextLine[], index: number): number | null {
 export function extractFooterAnchors(lines: TextLine[]): FooterAnchors {
   let irpfBase: number | null = null;
   let netPay: number | null = null;
+  let totalDevengos: number | null = null;
+  let totalDeducciones: number | null = null;
 
   for (let index = 0; index < lines.length; index += 1) {
     const normalized = normalizeConcept(lines[index].text);
@@ -134,7 +138,224 @@ export function extractFooterAnchors(lines: TextLine[]): FooterAnchors {
     }
   }
 
-  return { irpfBase, netPay };
+  return { irpfBase, netPay, totalDevengos, totalDeducciones };
+}
+
+export interface RawTextRow {
+  page: number;
+  y: number;
+  items: RawTextItem[];
+}
+
+export function groupIntoRows(items: RawTextItem[], options: GroupOptions = {}): RawTextRow[] {
+  const rowTolerance = options.rowTolerance ?? ROW_TOLERANCE;
+  const sorted = [...items]
+    .filter((item) => item.str.trim().length > 0)
+    .sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
+
+  const rows: RawTextRow[] = [];
+  let page = sorted[0]?.page ?? 1;
+  let row: RawTextItem[] = [];
+  let rowY = sorted[0]?.y ?? 0;
+
+  const flush = () => {
+    if (!row.length) return;
+    rows.push({ page, y: rowY, items: [...row].sort((a, b) => a.x - b.x) });
+    row = [];
+  };
+
+  for (const item of sorted) {
+    if (item.page !== page || Math.abs(item.y - rowY) > rowTolerance) {
+      flush();
+      page = item.page;
+      rowY = item.y;
+    }
+    row.push(item);
+  }
+  flush();
+
+  return rows;
+}
+
+interface MainTableColumns {
+  headerIndex: number;
+  conceptX: number;
+  devengoX: number;
+  deduccionX: number;
+}
+
+function findMainTableColumns(rows: RawTextRow[]): MainTableColumns | null {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const text = normalizeConcept(row.items.map((item) => item.str).join(" "));
+    if (!text.includes("concepto") || !text.includes("devengo") || !text.includes("deduccion")) continue;
+
+    const findX = (label: string) => row.items.find((item) => normalizeConcept(item.str) === label)?.x;
+    const conceptX = findX("concepto");
+    const devengoX = findX("devengo");
+    const deduccionX = findX("deduccion");
+    if (
+      conceptX !== undefined &&
+      devengoX !== undefined &&
+      deduccionX !== undefined &&
+      conceptX < devengoX &&
+      devengoX < deduccionX
+    ) {
+      return { headerIndex: index, conceptX, devengoX, deduccionX };
+    }
+  }
+  return null;
+}
+
+function rowCellText(row: RawTextRow, minX: number, maxX: number): string {
+  return row.items
+    .filter((item) => item.x >= minX && item.x < maxX)
+    .map((item) => item.str)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function rowAmount(row: RawTextRow, minX: number, maxX: number): number | null {
+  const text = rowCellText(row, minX, maxX);
+  return text ? parseAmount(text) : null;
+}
+
+function findLabelAmount(rows: RawTextRow[], pattern: RegExp): number | null {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const text = normalizeConcept(row.items.map((item) => item.str).join(" "));
+    if (!pattern.test(text)) continue;
+
+    for (const candidate of [row, rows[index + 1]]) {
+      if (!candidate) continue;
+      const amount = candidate.items
+        .filter((item) => parseAmount(item.str) !== null)
+        .map((item) => parseAmount(item.str))
+        .find((value): value is number => value !== null);
+      if (amount !== undefined) return amount;
+    }
+  }
+  return null;
+}
+
+function findTotals(rows: RawTextRow[]): {
+  totalDevengos: number | null;
+  totalDeducciones: number | null;
+  netPay: number | null;
+} {
+  let totalDevengos: number | null = null;
+  let totalDeducciones: number | null = null;
+  let netPay: number | null = null;
+
+  for (let index = 0; index < rows.length; index += 1) {
+    const text = normalizeConcept(rows[index].items.map((item) => item.str).join(" "));
+
+    if (totalDevengos === null && totalDeducciones === null && text.includes("total devengo") && text.includes("total dedu")) {
+      const row = rows[index + 1] ?? rows[index];
+      const amounts = row.items
+        .filter((item) => parseAmount(item.str) !== null)
+        .sort((a, b) => a.x - b.x)
+        .map((item) => parseAmount(item.str))
+        .filter((amount): amount is number => amount !== null);
+      totalDevengos = amounts[0] ?? null;
+      totalDeducciones = amounts[1] ?? null;
+    }
+
+    if (netPay === null && text.includes("liquido") && text.includes("percibir")) {
+      const sameRow = rows[index].items
+        .filter((item) => parseAmount(item.str) !== null)
+        .map((item) => parseAmount(item.str))
+        .filter((amount): amount is number => amount !== null);
+      const nextRow = rows[index + 1]?.items
+        .filter((item) => parseAmount(item.str) !== null)
+        .map((item) => parseAmount(item.str))
+        .filter((amount): amount is number => amount !== null);
+      netPay = sameRow[0] ?? nextRow?.[0] ?? null;
+    }
+  }
+
+  return { totalDevengos, totalDeducciones, netPay };
+}
+
+function isMainTableStop(text: string): boolean {
+  return (
+    text.includes("determinacion") ||
+    text.includes("bases de cotizacion") ||
+    text.includes("total devengo") ||
+    text.includes("total dedu")
+  );
+}
+
+export function buildPayslipFromRawItems(
+  items: RawTextItem[],
+  options: BuildPayslipOptions,
+): BuildPayslipResult | null {
+  const rows = groupIntoRows(items);
+  const columns = findMainTableColumns(rows);
+  if (!columns) return null;
+
+  const classifier = options.classifier ?? defaultClassifier;
+  const payslip: Payslip = {
+    id: makeId("payslip"),
+    label: options.fileName.replace(/\.pdf$/i, "") || "Nómina",
+    month: detectMonth(`${options.fileName} ${items.map((item) => item.str).join(" ")}`),
+    year: options.year,
+    provider: "",
+    sourceFile: options.fileName,
+    lines: [],
+    irpfBase: null,
+    netPay: null,
+    totalDevengos: null,
+    totalDeducciones: null,
+  };
+
+  let reviewCount = 0;
+  const conceptMin = columns.conceptX - 2;
+  const devengoMin = columns.devengoX - 2;
+  const deduccionMin = columns.deduccionX - 2;
+
+  for (let index = columns.headerIndex + 1; index < rows.length; index += 1) {
+    const row = rows[index];
+    const fullText = normalizeConcept(row.items.map((item) => item.str).join(" "));
+    if (isMainTableStop(fullText)) break;
+
+    const concept = rowCellText(row, conceptMin, devengoMin);
+    const devengo = rowAmount(row, devengoMin, deduccionMin);
+    const deduccion = rowAmount(row, deduccionMin, Number.POSITIVE_INFINITY);
+    if (!concept || (devengo === null && deduccion === null)) continue;
+    if (concept.startsWith("pago por transferencia")) continue;
+
+    const addLine = (amount: number, section: "devengos" | "deducciones") => {
+      const classification = classifier.classify({ concept, section });
+      if (classification.kind === "ignore" || classification.kind === "intermediate_base") return;
+
+      payslip.lines.push({
+        id: makeId("line"),
+        concept,
+        amount: Math.abs(amount),
+        kind: classification.kind,
+        confidence: classification.confidence,
+        source: options.source ?? "pdf",
+      });
+      if (classification.kind === "unknown" || classification.confidence < 0.7) reviewCount += 1;
+    };
+
+    if (devengo !== null) addLine(devengo, "devengos");
+    if (deduccion !== null) addLine(deduccion, "deducciones");
+  }
+
+  if (payslip.lines.length === 0) return null;
+
+  const anchors = extractFooterAnchors(groupIntoLines(items));
+  const totals = findTotals(rows);
+  payslip.irpfBase = findLabelAmount(rows, /base sujeta a retencion/) ?? anchors.irpfBase;
+  payslip.netPay = totals.netPay ?? anchors.netPay;
+  payslip.totalDevengos = totals.totalDevengos;
+  payslip.totalDeducciones = totals.totalDeducciones;
+  payslip.initial = snapshotPayslip(payslip);
+
+  return { payslip, reviewCount };
 }
 
 export interface BuildPayslipOptions {
@@ -164,6 +385,8 @@ export function buildPayslipFromTextLines(
     lines: [],
     irpfBase: null,
     netPay: null,
+    totalDevengos: null,
+    totalDeducciones: null,
   };
 
   let reviewCount = 0;
@@ -189,6 +412,8 @@ export function buildPayslipFromTextLines(
   const anchors = extractFooterAnchors(lines);
   payslip.irpfBase = anchors.irpfBase;
   payslip.netPay = anchors.netPay;
+  payslip.totalDevengos = anchors.totalDevengos;
+  payslip.totalDeducciones = anchors.totalDeducciones;
   payslip.initial = snapshotPayslip(payslip);
 
   return { payslip, reviewCount };

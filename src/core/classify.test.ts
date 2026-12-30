@@ -33,6 +33,11 @@ describe("RuleClassifier", () => {
     expect(classify("Horas extra", "deducciones").kind).toBe("ss_employee");
   });
 
+  it("uses the section to separate in-kind pay from its deduction counterpart", () => {
+    expect(classify("PRODUCTO EN ESPECIE 2", "devengos").kind).toBe("in_kind");
+    expect(classify("PRODUCTO EN ESPECIE", "deducciones").kind).toBe("in_kind_deduction");
+  });
+
   it("does not silently classify unknown concepts", () => {
     expect(classify("Concepto raro ZZZ").kind).toBe("unknown");
     expect(classify("Concepto raro ZZZ").confidence).toBe(0);

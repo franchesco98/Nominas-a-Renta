@@ -21,6 +21,7 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
   let employerCost = 0;
   let intermediateBases = 0;
   let otherDeductions = 0;
+  let inKindDeductions = 0;
   let unknownCount = 0;
 
   for (const payslip of payslips) {
@@ -29,7 +30,9 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
       inKind: sumKind(payslip.lines, "in_kind"),
       ss: sumKind(payslip.lines, "ss_employee"),
       irpf: sumKind(payslip.lines, "irpf_withholding"),
+      exempt: sumKind(payslip.lines, "exempt"),
       otherDeductions: sumKind(payslip.lines, "other_deduction"),
+      inKindDeduction: sumKind(payslip.lines, "in_kind_deduction"),
       unknown: sumKind(payslip.lines, "unknown"),
     };
 
@@ -45,6 +48,8 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
         intermediateBases += line.amount;
       } else if (line.kind === "other_deduction") {
         otherDeductions += line.amount;
+      } else if (line.kind === "in_kind_deduction") {
+        inKindDeductions += line.amount;
       } else if (line.kind === "unknown") {
         unknownCount += 1;
       }
@@ -70,6 +75,30 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
           code: "net-mismatch",
           payslipId: payslip.id,
           message: `Neto: la nómina declara ${money(payslip.netPay)} y lo calculado con las líneas es ${money(expectedNet)}. Faltan devengos o deducciones por clasificar.`,
+        });
+      }
+    }
+
+    if (payslip.totalDevengos !== null) {
+      const declared = byKind.monetary + byKind.inKind + byKind.exempt;
+      if (Math.abs(declared - payslip.totalDevengos) > TOLERANCE) {
+        issues.push({
+          severity: "warning",
+          code: "devengos-mismatch",
+          payslipId: payslip.id,
+          message: `Total devengos: la nómina declara ${money(payslip.totalDevengos)} y las líneas de devengo suman ${money(declared)}.`,
+        });
+      }
+    }
+
+    if (payslip.totalDeducciones !== null) {
+      const declared = byKind.ss + byKind.irpf + byKind.otherDeductions + byKind.inKindDeduction;
+      if (Math.abs(declared - payslip.totalDeducciones) > TOLERANCE) {
+        issues.push({
+          severity: "warning",
+          code: "deducciones-mismatch",
+          payslipId: payslip.id,
+          message: `Total deducciones: la nómina declara ${money(payslip.totalDeducciones)} y las líneas de deducción suman ${money(declared)}.`,
         });
       }
     }
@@ -100,6 +129,7 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
     employerCost: round2(employerCost),
     intermediateBases: round2(intermediateBases),
     otherDeductions: round2(otherDeductions),
+    inKindDeductions: round2(inKindDeductions),
     unknownCount,
     issues,
   };
