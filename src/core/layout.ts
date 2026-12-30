@@ -185,31 +185,34 @@ interface MainTableColumns {
 }
 
 function findMainTableColumns(rows: RawTextRow[]): MainTableColumns | null {
-  for (let index = 0; index < rows.length; index += 1) {
-    const row = rows[index];
-    const text = normalizeConcept(row.items.map((item) => item.str).join(" "));
-    if (!text.includes("concepto") || !text.includes("devengo") || !text.includes("deduccion")) continue;
-
-    const findX = (prefix: string) => row.items.find((item) => normalizeConcept(item.str).startsWith(prefix))?.x;
-    const conceptX = findX("concept");
-    const devengoX = findX("deven");
-    const deduccionX = findX("deduc");
-    if (
-      conceptX !== undefined &&
-      devengoX !== undefined &&
-      deduccionX !== undefined &&
-      conceptX < devengoX &&
-      devengoX < deduccionX
-    ) {
-      return { headerIndex: index, conceptX, devengoX, deduccionX };
+  const findHeader = (pattern: RegExp): { x: number; rowIndex: number } | null => {
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      for (const item of rows[rowIndex].items) {
+        if (pattern.test(normalizeConcept(item.str))) {
+          return { x: item.x, rowIndex };
+        }
+      }
     }
-  }
-  return null;
+    return null;
+  };
+
+  const concept = findHeader(/^conceptos?$/);
+  const devengo = findHeader(/^devengos?$/);
+  const deduccion = findHeader(/^deduccion(?:es)?$/);
+  if (!concept || !devengo || !deduccion) return null;
+  if (!(concept.x < devengo.x && devengo.x < deduccion.x)) return null;
+
+  return {
+    headerIndex: Math.max(concept.rowIndex, devengo.rowIndex, deduccion.rowIndex),
+    conceptX: concept.x,
+    devengoX: devengo.x,
+    deduccionX: deduccion.x,
+  };
 }
 
-function rowCellText(row: RawTextRow, minX: number, maxX: number): string {
+function rowConcept(row: RawTextRow, maxX: number): string {
   return row.items
-    .filter((item) => item.x >= minX && item.x < maxX)
+    .filter((item) => item.x < maxX && /[a-z]/i.test(item.str))
     .map((item) => item.str)
     .join(" ")
     .replace(/\s+/g, " ")
@@ -217,8 +220,11 @@ function rowCellText(row: RawTextRow, minX: number, maxX: number): string {
 }
 
 function rowAmount(row: RawTextRow, minX: number, maxX: number): number | null {
-  const text = rowCellText(row, minX, maxX);
-  return text ? parseAmount(text) : null;
+  const amounts = row.items
+    .filter((item) => item.x >= minX && item.x < maxX)
+    .map((item) => parseAmount(item.str))
+    .filter((amount): amount is number => amount !== null);
+  return amounts[0] ?? null;
 }
 
 function findLabelAmount(rows: RawTextRow[], pattern: RegExp): number | null {
@@ -303,6 +309,7 @@ export function buildPayslipFromRawItems(
     year: options.year,
     provider: "",
     sourceFile: options.fileName,
+    parseMode: "table",
     lines: [],
     irpfBase: null,
     netPay: null,
@@ -311,18 +318,17 @@ export function buildPayslipFromRawItems(
   };
 
   let reviewCount = 0;
-  const conceptMin = columns.conceptX - 2;
-  const devengoMin = columns.devengoX - 2;
-  const deduccionMin = columns.deduccionX - 2;
+  const amountBoundary = (columns.devengoX + columns.deduccionX) / 2;
+  const devengoMin = (columns.conceptX + columns.devengoX) / 2;
 
   for (let index = columns.headerIndex + 1; index < rows.length; index += 1) {
     const row = rows[index];
     const fullText = normalizeConcept(row.items.map((item) => item.str).join(" "));
     if (isMainTableStop(fullText)) break;
 
-    const concept = rowCellText(row, conceptMin, devengoMin);
-    const devengo = rowAmount(row, devengoMin, deduccionMin);
-    const deduccion = rowAmount(row, deduccionMin, Number.POSITIVE_INFINITY);
+    const concept = rowConcept(row, amountBoundary);
+    const devengo = rowAmount(row, devengoMin, amountBoundary);
+    const deduccion = rowAmount(row, amountBoundary, Number.POSITIVE_INFINITY);
     if (!concept || (devengo === null && deduccion === null)) continue;
     if (concept.startsWith("pago por transferencia")) continue;
 
@@ -382,6 +388,7 @@ export function buildPayslipFromTextLines(
     year: options.year,
     provider: "",
     sourceFile: options.fileName,
+    parseMode: options.source === "ocr" ? "ocr" : "lines",
     lines: [],
     irpfBase: null,
     netPay: null,

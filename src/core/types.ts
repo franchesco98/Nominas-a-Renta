@@ -85,6 +85,7 @@ export interface Payslip {
   year: number;
   provider: string;
   sourceFile: string | null;
+  parseMode?: "table" | "lines" | "ocr";
   lines: PayslipLine[];
   irpfBase: number | null;
   netPay: number | null;

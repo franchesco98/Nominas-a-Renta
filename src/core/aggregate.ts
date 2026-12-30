@@ -56,13 +56,17 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
     }
 
     if (payslip.irpfBase !== null) {
-      const declared = byKind.monetary + byKind.inKind;
-      if (Math.abs(declared - payslip.irpfBase) > TOLERANCE) {
+      const withInKind = byKind.monetary + byKind.inKind;
+      const withoutInKind = byKind.monetary;
+      if (
+        Math.abs(withInKind - payslip.irpfBase) > TOLERANCE &&
+        Math.abs(withoutInKind - payslip.irpfBase) > TOLERANCE
+      ) {
         issues.push({
           severity: "warning",
           code: "base-mismatch",
           payslipId: payslip.id,
-          message: `Base sujeta a retención: la nómina declara ${money(payslip.irpfBase)} y la suma de dinerarias + especie da ${money(declared)}. Revisa conceptos exentos, en especie o sin clasificar.`,
+          message: `Base sujeta a retención: la nómina declara ${money(payslip.irpfBase)} y las líneas suman ${money(withInKind)} (o ${money(withoutInKind)} sin especie). Revisa conceptos exentos, en especie o sin clasificar.`,
         });
       }
     }

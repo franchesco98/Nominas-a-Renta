@@ -68,6 +68,9 @@ function parsePayslip(raw: unknown): Payslip {
     year: raw.year,
     provider: raw.provider,
     sourceFile: raw.sourceFile,
+    ...(raw.parseMode === "table" || raw.parseMode === "lines" || raw.parseMode === "ocr"
+      ? { parseMode: raw.parseMode }
+      : {}),
     lines: raw.lines.map(parseLine),
     irpfBase: raw.irpfBase,
     netPay: raw.netPay,

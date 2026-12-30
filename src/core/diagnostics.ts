@@ -56,6 +56,7 @@ export interface DiagnosticPayslip {
   reference: string;
   month: number | null;
   year: number;
+  parseMode?: Payslip["parseMode"];
   initialCaptured: boolean;
   initial: DiagnosticSnapshot | null;
   current: DiagnosticSnapshot;
@@ -206,6 +207,7 @@ function toPayslipDiagnostic(payslip: Payslip, index: number): DiagnosticPayslip
     reference: `nomina-${index + 1}`,
     month: payslip.month,
     year: payslip.year,
+    parseMode: payslip.parseMode,
     initialCaptured: Boolean(initialSnapshot),
     initial,
     current,

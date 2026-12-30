@@ -92,7 +92,7 @@ describe("aggregate", () => {
           line("RETENCION IRPF", 344.28, "irpf_withholding"),
           line("PRODUCTO EN ESPECIE", 220, "in_kind_deduction"),
         ],
-        { totalDevengos: 2500, totalDeducciones: 725.16, netPay: 1774.84 },
+        { irpfBase: 2280, totalDevengos: 2500, totalDeducciones: 725.16, netPay: 1774.84 },
       ),
     ]);
 
