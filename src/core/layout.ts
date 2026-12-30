@@ -190,10 +190,10 @@ function findMainTableColumns(rows: RawTextRow[]): MainTableColumns | null {
     const text = normalizeConcept(row.items.map((item) => item.str).join(" "));
     if (!text.includes("concepto") || !text.includes("devengo") || !text.includes("deduccion")) continue;
 
-    const findX = (label: string) => row.items.find((item) => normalizeConcept(item.str) === label)?.x;
-    const conceptX = findX("concepto");
-    const devengoX = findX("devengo");
-    const deduccionX = findX("deduccion");
+    const findX = (prefix: string) => row.items.find((item) => normalizeConcept(item.str).startsWith(prefix))?.x;
+    const conceptX = findX("concept");
+    const devengoX = findX("deven");
+    const deduccionX = findX("deduc");
     if (
       conceptX !== undefined &&
       devengoX !== undefined &&

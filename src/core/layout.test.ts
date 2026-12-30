@@ -88,7 +88,7 @@ describe("buildPayslipFromRawItems", () => {
       item("1", 150, 700),
       item("CONCEPTO", 190, 700),
       item("DEVENGO", 420, 700),
-      item("DEDUCCION", 520, 700),
+      item("DEDUCCIONES", 520, 700),
 
       item("30,00", 20, 680),
       item("56,1867", 80, 680),
