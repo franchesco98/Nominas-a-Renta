@@ -1,5 +1,6 @@
 import type {
   AggregateResult,
+  AnchorSources,
   LineKind,
   Payslip,
   PayslipLine,
@@ -57,6 +58,8 @@ export interface DiagnosticPayslip {
   month: number | null;
   year: number;
   parseMode?: Payslip["parseMode"];
+  headerDetected?: boolean;
+  anchorSources?: AnchorSources;
   initialCaptured: boolean;
   initial: DiagnosticSnapshot | null;
   current: DiagnosticSnapshot;
@@ -208,6 +211,8 @@ function toPayslipDiagnostic(payslip: Payslip, index: number): DiagnosticPayslip
     month: payslip.month,
     year: payslip.year,
     parseMode: payslip.parseMode,
+    headerDetected: payslip.headerDetected,
+    anchorSources: payslip.anchorSources,
     initialCaptured: Boolean(initialSnapshot),
     initial,
     current,

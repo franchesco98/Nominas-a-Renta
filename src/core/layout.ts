@@ -1,6 +1,6 @@
 import { defaultClassifier, type Classifier } from "./classify";
 import { normalizeConcept, parseAmount, parseTrailingAmount, detectMonth } from "./text";
-import { makeId, snapshotPayslip, type Payslip, type PayslipLine } from "./types";
+import { makeId, snapshotPayslip, type AnchorSources, type AnchorSource, type Payslip, type PayslipLine } from "./types";
 
 export interface RawTextItem {
   str: string;
@@ -27,6 +27,7 @@ export interface FooterAnchors {
 
 const ROW_TOLERANCE = 3;
 const COLUMN_GAP = 40;
+const ANCHOR_TOLERANCE = 0.05;
 
 export interface GroupOptions {
   rowTolerance?: number;
@@ -352,6 +353,7 @@ export function buildPayslipFromRawItems(
     provider: "",
     sourceFile: options.fileName,
     parseMode: "table",
+    headerDetected: true,
     lines: [],
     irpfBase: null,
     netPay: null,
@@ -399,10 +401,33 @@ export function buildPayslipFromRawItems(
 
   const anchors = extractFooterAnchors(groupIntoLines(items));
   const totals = findTotals(rows);
-  payslip.irpfBase = findLabelAmount(rows, /base sujeta a retencion/) ?? anchors.irpfBase;
-  payslip.netPay = totals.netPay ?? anchors.netPay;
+  const labelBase = findLabelAmount(rows, /base sujeta a retencion/);
+  const netFromTotals = totals.netPay;
+  const netFromFooter = anchors.netPay;
+  let netPay = netFromTotals ?? netFromFooter;
+  let netSource: AnchorSource | undefined =
+    netFromTotals !== null ? "table-totals" : netFromFooter !== null ? "footer-line" : undefined;
+  if (
+    netPay !== null &&
+    totals.totalDevengos !== null &&
+    totals.totalDeducciones !== null &&
+    Math.abs(netPay - (totals.totalDevengos - totals.totalDeducciones)) > ANCHOR_TOLERANCE
+  ) {
+    netPay = null;
+    netSource = "ambiguous";
+  }
+
+  payslip.irpfBase = labelBase ?? anchors.irpfBase;
+  payslip.netPay = netPay;
   payslip.totalDevengos = totals.totalDevengos;
   payslip.totalDeducciones = totals.totalDeducciones;
+  const anchorSources: AnchorSources = {};
+  if (labelBase !== null) anchorSources.irpfBase = "table-label";
+  else if (anchors.irpfBase !== null) anchorSources.irpfBase = "footer-line";
+  if (netSource) anchorSources.netPay = netSource;
+  if (totals.totalDevengos !== null) anchorSources.totalDevengos = "table-totals";
+  if (totals.totalDeducciones !== null) anchorSources.totalDeducciones = "table-totals";
+  payslip.anchorSources = anchorSources;
   payslip.initial = snapshotPayslip(payslip);
 
   return { payslip, reviewCount };
@@ -433,6 +458,7 @@ export function buildPayslipFromTextLines(
     provider: "",
     sourceFile: options.fileName,
     parseMode: options.source === "ocr" ? "ocr" : "lines",
+    headerDetected: false,
     lines: [],
     irpfBase: null,
     netPay: null,
@@ -465,6 +491,12 @@ export function buildPayslipFromTextLines(
   payslip.netPay = anchors.netPay;
   payslip.totalDevengos = anchors.totalDevengos;
   payslip.totalDeducciones = anchors.totalDeducciones;
+  const anchorSources: AnchorSources = {};
+  if (anchors.irpfBase !== null) anchorSources.irpfBase = "footer-line";
+  if (anchors.netPay !== null) anchorSources.netPay = "footer-line";
+  if (anchors.totalDevengos !== null) anchorSources.totalDevengos = "footer-line";
+  if (anchors.totalDeducciones !== null) anchorSources.totalDeducciones = "footer-line";
+  payslip.anchorSources = anchorSources;
   payslip.initial = snapshotPayslip(payslip);
 
   return { payslip, reviewCount };

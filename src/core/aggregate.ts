@@ -74,11 +74,19 @@ export function aggregate(payslips: Payslip[]): AggregateResult {
     if (payslip.netPay !== null) {
       const expectedNet = byKind.monetary - byKind.ss - byKind.irpf - byKind.otherDeductions;
       if (Math.abs(expectedNet - payslip.netPay) > TOLERANCE) {
+        const netFromDeclaredTotals =
+          payslip.totalDevengos !== null && payslip.totalDeducciones !== null
+            ? payslip.totalDevengos - payslip.totalDeducciones
+            : null;
+        const totalsAgreeWithLines =
+          netFromDeclaredTotals !== null && Math.abs(netFromDeclaredTotals - expectedNet) <= TOLERANCE;
         issues.push({
           severity: "warning",
           code: "net-mismatch",
           payslipId: payslip.id,
-          message: `Neto: la nómina declara ${money(payslip.netPay)} y lo calculado con las líneas es ${money(expectedNet)}. Faltan devengos o deducciones por clasificar.`,
+          message: totalsAgreeWithLines
+            ? `Neto: la nómina declara ${money(payslip.netPay)}, pero sus totales dan ${money(netFromDeclaredTotals!)} y las líneas ${money(expectedNet)}. Revisa el ancla de Neto o los totales.`
+            : `Neto: la nómina declara ${money(payslip.netPay)} y lo calculado con las líneas es ${money(expectedNet)}. Faltan devengos o deducciones por clasificar.`,
         });
       }
     }

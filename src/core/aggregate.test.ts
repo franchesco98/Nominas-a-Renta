@@ -62,6 +62,22 @@ describe("aggregate", () => {
     expect(result.issues.map((issue) => issue.code)).toContain("net-mismatch");
   });
 
+  it("blames the net anchor when declared totals agree with the lines", () => {
+    const result = aggregate([
+      payslip(
+        [
+          line("Salario base", 1500, "monetary"),
+          line("DTO. CONT. COMUNES", 150, "ss_employee"),
+          line("RETENCIÓN IRPF", 120, "irpf_withholding"),
+        ],
+        { netPay: 1300, totalDevengos: 1500, totalDeducciones: 270 },
+      ),
+    ]);
+
+    const issue = result.issues.find((candidate) => candidate.code === "net-mismatch");
+    expect(issue?.message).toContain("Revisa el ancla de Neto");
+  });
+
   it("warns about unknown lines and reports exempt amounts", () => {
     const result = aggregate([
       payslip([line("Concepto raro", 25, "unknown"), line("Dietas", 100, "exempt")]),

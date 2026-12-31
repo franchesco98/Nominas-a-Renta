@@ -60,6 +60,11 @@ export const KIND_TO_BOX: Record<LineKind, BoxId | null> = {
 
 export type LineSource = "manual" | "pdf" | "ocr" | "user";
 
+export const ANCHOR_FIELDS = ["irpfBase", "netPay", "totalDevengos", "totalDeducciones"] as const;
+export type AnchorField = (typeof ANCHOR_FIELDS)[number];
+export type AnchorSource = "table-totals" | "table-label" | "footer-line" | "manual" | "ambiguous";
+export type AnchorSources = Partial<Record<AnchorField, AnchorSource>>;
+
 export interface PayslipLine {
   id: string;
   concept: string;
@@ -86,6 +91,8 @@ export interface Payslip {
   provider: string;
   sourceFile: string | null;
   parseMode?: "table" | "lines" | "ocr";
+  headerDetected?: boolean;
+  anchorSources?: AnchorSources;
   lines: PayslipLine[];
   irpfBase: number | null;
   netPay: number | null;

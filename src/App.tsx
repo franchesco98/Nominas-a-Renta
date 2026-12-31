@@ -5,6 +5,7 @@ import { PdfPasswordError, rememberPassword, type PdfPasswordFailure } from "./c
 import { parseSession, serializeSession } from "./core/session";
 import { parseAmount } from "./core/text";
 import {
+  ANCHOR_FIELDS,
   BOX_HELP,
   BOX_IDS,
   BOX_LABELS,
@@ -36,6 +37,13 @@ interface LockedFile {
 
 function fileKey(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function parseModeNote(payslip: Payslip): string | null {
+  if (payslip.parseMode === "table") return "Lectura: tabla con cabeceras detectadas.";
+  if (payslip.parseMode === "ocr") return "Lectura: OCR local; revisa las líneas.";
+  if (payslip.parseMode === "lines") return "Lectura: líneas (no se reconoció una tabla); revisa las líneas.";
+  return null;
 }
 
 function fileStamp(date = new Date()): string {
@@ -274,7 +282,16 @@ export default function App() {
   }
 
   function patchSelected(patch: Partial<Payslip>) {
-    updateSelected((payslip) => ({ ...payslip, ...patch }));
+    updateSelected((payslip) => {
+      const next = { ...payslip, ...patch };
+      const changedAnchors = ANCHOR_FIELDS.filter((field) => field in patch);
+      if (changedAnchors.length > 0) {
+        const anchorSources = { ...(payslip.anchorSources ?? {}) };
+        for (const field of changedAnchors) anchorSources[field] = "manual";
+        next.anchorSources = anchorSources;
+      }
+      return next;
+    });
   }
 
   function patchLine(lineId: string, patch: Partial<PayslipLine>) {
@@ -745,6 +762,8 @@ export default function App() {
                   Quitar
                 </button>
               </div>
+
+              {parseModeNote(selected) ? <p className="muted layout-note">{parseModeNote(selected)}</p> : null}
 
               <div className="fields">
                 <label>

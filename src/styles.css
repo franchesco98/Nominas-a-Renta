@@ -295,6 +295,11 @@ small {
   color: var(--muted);
 }
 
+.layout-note {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+}
+
 .upload-panel {
   display: grid;
   gap: 0.85rem;

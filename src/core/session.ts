@@ -1,6 +1,7 @@
-import { LINE_KINDS, type LineKind, type Payslip, type PayslipLine, type PayslipSnapshot, type Session } from "./types";
+import { ANCHOR_FIELDS, LINE_KINDS, type AnchorSources, type LineKind, type Payslip, type PayslipLine, type PayslipSnapshot, type Session } from "./types";
 
 const SOURCES = ["manual", "pdf", "ocr", "user"] as const;
+const ANCHOR_SOURCES = ["table-totals", "table-label", "footer-line", "manual", "ambiguous"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -14,6 +15,18 @@ function parseOptionalNumber(value: unknown): number | null {
   if (value === undefined || value === null) return null;
   if (typeof value === "number" && Number.isFinite(value)) return value;
   throw new Error("Total inválido");
+}
+
+function parseAnchorSources(value: unknown): AnchorSources | undefined {
+  if (!isRecord(value)) return undefined;
+  const sources: AnchorSources = {};
+  for (const field of ANCHOR_FIELDS) {
+    const source = value[field];
+    if (typeof source === "string" && ANCHOR_SOURCES.includes(source as (typeof ANCHOR_SOURCES)[number])) {
+      sources[field] = source as AnchorSources[typeof field];
+    }
+  }
+  return Object.keys(sources).length > 0 ? sources : undefined;
 }
 
 function parseLine(raw: unknown): PayslipLine {
@@ -71,6 +84,8 @@ function parsePayslip(raw: unknown): Payslip {
     ...(raw.parseMode === "table" || raw.parseMode === "lines" || raw.parseMode === "ocr"
       ? { parseMode: raw.parseMode }
       : {}),
+    ...(typeof raw.headerDetected === "boolean" ? { headerDetected: raw.headerDetected } : {}),
+    ...(parseAnchorSources(raw.anchorSources) ? { anchorSources: parseAnchorSources(raw.anchorSources) } : {}),
     lines: raw.lines.map(parseLine),
     irpfBase: raw.irpfBase,
     netPay: raw.netPay,

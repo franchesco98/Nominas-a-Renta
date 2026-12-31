@@ -10,6 +10,9 @@ const basePayslip: Payslip = {
   year: 2026,
   provider: "Empresa X",
   sourceFile: "javier.pdf",
+  parseMode: "table",
+  headerDetected: true,
+  anchorSources: { netPay: "table-totals" },
   irpfBase: 1600,
   netPay: 1400,
   totalDevengos: 2500,
@@ -37,6 +40,9 @@ describe("diagnostics", () => {
     const payslip = report.payslips[0];
 
     expect(payslip.reference).toBe("nomina-1");
+    expect(payslip.parseMode).toBe("table");
+    expect(payslip.headerDetected).toBe(true);
+    expect(payslip.anchorSources).toEqual({ netPay: "table-totals" });
     expect(payslip.initial?.lines.map((line) => line.ref)).toEqual(["L1", "L2"]);
     expect(payslip.current.lines.map((line) => line.ref)).toEqual(["L1", "N1"]);
     expect(payslip.changes).toEqual([
