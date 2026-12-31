@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spike VLM local · nóminas</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.45;
+        color: #1c2430;
+        background: #f4f6f8;
+      }
+      body { margin: 0; padding: 2rem 1rem 3rem; }
+      main { max-width: 1050px; margin: 0 auto; }
+      h1 { margin: 0 0 0.25rem; font-size: 1.7rem; }
+      .lede { color: #5a6675; margin: 0 0 1.25rem; }
+      .panel { background: #fff; border: 1px solid #d9e0e8; border-radius: 10px; padding: 1rem 1.2rem; margin: 0 0 1rem; }
+      .warning { background: #fff8e6; border-color: #e7c56a; }
+      label { display: block; font-weight: 600; margin: 0.6rem 0 0.25rem; }
+      input[type="file"], input[type="password"] { width: 100%; box-sizing: border-box; padding: 0.45rem; }
+      .row { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: end; }
+      .row > div { flex: 1 1 220px; }
+      button { border: 0; border-radius: 8px; padding: 0.65rem 1rem; background: #1f4f79; color: #fff; font-weight: 650; cursor: pointer; }
+      button:disabled { opacity: 0.55; cursor: wait; }
+      button.secondary { background: #e8edf2; color: #1c2430; }
+      #status { white-space: pre-wrap; min-height: 1.5rem; color: #33465b; }
+      .error { color: #a32121; }
+      pre { overflow: auto; background: #101820; color: #dbe7f0; padding: 0.85rem; border-radius: 8px; font-size: 0.85rem; max-height: 28rem; }
+      table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+      th, td { border-bottom: 1px solid #e0e6ed; padding: 0.35rem 0.45rem; text-align: left; }
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+      @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+      .muted { color: #667487; font-size: 0.9rem; }
+      #canvas-wrap { display: none; }
+      canvas { max-width: 100%; height: auto; border: 1px solid #ccd6e0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Spike: lector local con Qwen3-VL-2B</h1>
+      <p class="lede">
+        Prueba aislada. No forma parte del flujo de la app y no modifica tu sesión.
+        Intenta leer la primera página de una nómina y devolver directamente el JSON de líneas y anclas.
+      </p>
+
+      <section class="panel warning">
+        <strong>Antes de pulsar:</strong> el modelo se descarga de Hugging Face la primera vez (aproximadamente 1,5–2 GB)
+        y se ejecuta con WebGPU en esta pestaña. Tus PDF no se suben a ningún servidor; el modelo solo ve lo que tú
+        abras aquí. Si el navegador no tiene WebGPU, el botón fallará y seguirá ganando el parser actual.
+      </section>
+
+      <section class="panel">
+        <label for="pdf">Nómina en PDF</label>
+        <input id="pdf" type="file" accept="application/pdf,.pdf" />
+        <label for="password">Contraseña del PDF (opcional)</label>
+        <input id="password" type="password" autocomplete="off" />
+        <div class="row" style="margin-top: 0.8rem">
+          <button id="analyze" type="button">Analizar con VLM local</button>
+          <button id="demo" type="button" class="secondary">Rellenar con JSON de ejemplo</button>
+          <button id="clear" type="button" class="secondary">Limpiar</button>
+        </div>
+        <p id="status" role="status" aria-live="polite" style="margin: 0.8rem 0 0"></p>
+      </section>
+
+      <section class="panel" id="result-panel" hidden>
+        <h2>Salida del modelo</h2>
+        <div class="grid">
+          <div>
+            <h3>Tabla mapeada con las reglas de la app</h3>
+            <div id="vlm-summary"></div>
+          </div>
+          <div>
+            <h3>JSON validado</h3>
+            <pre id="vlm-json"></pre>
+          </div>
+        </div>
+        <h3>Texto crudo del modelo</h3>
+        <pre id="vlm-raw"></pre>
+      </section>
+
+      <section class="panel" id="compare-panel" hidden>
+        <h2>Comparación con el parser actual</h2>
+        <div id="compare-summary"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Cómo leer este spike</h2>
+        <p class="muted">
+          El modelo recibe una imagen de la página; no recibe el texto de pdf.js. El JSON debe pasar por
+          <code>parseVlmExtraction</code>; después las reglas de la app asignan <code>kind</code> y casilla.
+          Si el modelo omite o cambia un importe, las comprobaciones aritméticas de la app deben detectarlo.
+        </p>
+        <div id="canvas-wrap"><canvas id="page"></canvas></div>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

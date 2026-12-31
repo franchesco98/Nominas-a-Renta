@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.4.0",
     "@tesseract.js-data/spa": "^1.0.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
