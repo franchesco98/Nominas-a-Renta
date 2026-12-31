@@ -10,11 +10,11 @@ import { openPdf, passwordFailure } from "./pdfjs";
 
 export const VLM_MODEL_ID = "onnx-community/Qwen3-VL-2B-Instruct-ONNX";
 const VLM_MODEL_DTYPE = {
-  embed_tokens: "fp16",
-  vision_encoder: "fp16",
+  embed_tokens: "q4f16",
+  vision_encoder: "q4f16",
   decoder_model_merged: "q4f16",
 } as const;
-const VLM_RENDER_SCALE = 2;
+const VLM_RENDER_SCALE = 1.25;
 const VLM_MAX_NEW_TOKENS = 2048;
 
 export const VLM_PROMPT = `Eres un lector experto de nóminas españolas. Analiza la imagen de la nómina y devuelve SOLO un objeto JSON válido, sin markdown ni explicaciones.

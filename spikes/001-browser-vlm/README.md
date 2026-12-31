@@ -6,9 +6,9 @@
 
 ## Enfoque
 
-- Modelo: `onnx-community/Qwen3-VL-2B-Instruct-ONNX` (base Apache-2.0), ejecutado con `@huggingface/transformers` v4.4.0 y WebGPU.
+- Modelo: `onnx-community/Qwen3-VL-2B-Instruct-ONNX` (base Apache-2.0), ejecutado con `@huggingface/transformers` v4.4.0 y WebGPU. Todos los componentes usan cuantización `q4f16` para reducir la memoria gráfica.
+- La página se renderiza a 1,25× para no disparar el número de tokens visuales; el modelo recibe una imagen, no el texto de pdf.js.
 - Página aislada: `spikes/001-browser-vlm/index.html`. No forma parte del flujo de la app ni toca la sesión.
-- La primera página del PDF se renderiza a un canvas y se pasa como imagen al modelo. El PDF no se envía a ningún servidor.
 - El modelo recibe un prompt cerrado y devuelve `lines` con `section`, `concept` y `amount`, más las cuatro anclas.
 - La salida se valida con `src/core/vlm.ts` (`parseVlmExtraction`). Las reglas actuales (`defaultClassifier`) siguen asignando `kind` y casilla; el VLM no decide el tratamiento fiscal.
 - El botón "Rellenar con JSON de ejemplo" prueba el mapeo y la tabla sin descargar el modelo.
@@ -20,7 +20,9 @@ export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Abre `http://127.0.0.1:5173/spikes/001-browser-vlm/` en Chrome o Edge con WebGPU. Elige un PDF y pulsa "Analizar con VLM local". La primera vez descarga los pesos (~1,5-2 GB) desde Hugging Face y los deja en la caché del navegador.
+Abre `http://127.0.0.1:5173/spikes/001-browser-vlm/` en Chrome o Edge con WebGPU. Elige un PDF y pulsa "Analizar con VLM local". La primera vez descarga los pesos (~1,4 GB en q4f16) desde Hugging Face y los deja en la caché del navegador.
+
+Si falla con `OrtRun ... [Device] is lost`, la GPU ha perdido el contexto: suele ser falta de memoria gráfica o un prefill demasiado grande. La spike ya usa `q4f16` en los tres componentes y renderiza a 1,25×; si sigue fallando, cierra pestañas con GPU, prueba en Chrome/Edge con aceleración por hardware o baja a Qwen3-VL-0.8B/PaddleOCR-VL.
 
 No se ha probado con el modelo real en el entorno del asistente: el Chrome headless no tiene adaptador WebGPU y el host solo dispone de 2 GB de RAM. La página arranca, el selector de fichero funciona, el camino de error de WebGPU está verificado y el parser/mapeo están cubiertos por tests.
 

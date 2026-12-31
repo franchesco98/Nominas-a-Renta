@@ -222,7 +222,16 @@ async function analyze(): Promise<void> {
     );
     await compareWithCurrentParser(file, passwordInput.value || undefined);
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Error desconocido al analizar.", true);
+    console.error(error);
+    const message = error instanceof Error ? error.message : "Error desconocido al analizar.";
+    if (/device.*lost|mapAsync|OrtRun/i.test(message)) {
+      setStatus(
+        "La GPU ha perdido el contexto durante la inferencia (device lost). Suele pasar por falta de memoria gráfica o por un prefill demasiado grande. Cierra otras pestañas con GPU, usa Chrome/Edge con aceleración por hardware y vuelve a probar; si persiste, el siguiente paso es Qwen3-VL-0.8B o PaddleOCR-VL.",
+        true,
+      );
+    } else {
+      setStatus(message, true);
+    }
   } finally {
     setBusy(false);
   }
