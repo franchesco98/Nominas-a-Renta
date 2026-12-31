@@ -58,6 +58,19 @@ The app is static. `vite.config.ts` sets `base: "./"` so `dist/` works from a su
 
 A manual verification with the text sample produced `0003 = 1,700.00`, `0004 = 0.00`, `0013 = 150.00`, `0596 = 120.00`, with one exempt line shown for review. Reclassifying the exempt line to monetary moved `0003` to `1,800.00` and triggered both base and net mismatch warnings, as intended. The scanned sample goes through local OCR and also produced `0003 = 1,700.00`, `0013 = 150.00`, `0596 = 120.00`, with all five lines flagged for review. The protected text and scanned samples produce the same totals after unlocking with `nomina2026`. The column sample, which mirrors the April layout with `CONCEPTO` / `DEVENGO` / `DEDUCCIONES`, produced `0003 = 2,280.00`, `0004 = 220.00`, `0013 = 160.88`, `0596 = 344.28` with `total devengos = 2,500.00`, `total deducciones = 725.16`, `neto = 1,774.84` and no warnings.
 
+## Deploy to GitHub Pages
+
+GitHub Pages can host the static `dist/` output. The repository includes `.github/workflows/deploy.yml`, which runs the tests, builds the app and deploys `dist/` on every push to `main` (or from the Actions tab with `workflow_dispatch`).
+
+1. Open the repository on GitHub: **Settings → Pages → Build and deployment**.
+2. Set **Source** to **GitHub Actions**.
+3. Push to `main`, or run **Deploy to GitHub Pages** from the **Actions** tab.
+4. The site is published at `https://<owner>.github.io/<repository>/`. The project uses `base: "./"`, so the same build works from that subpath.
+
+For a user or organization site, the repository must be named `<owner>.github.io`; for a project site, the address includes the repository name. GitHub Pages on the Free plan requires a public repository for Pages; a Pages site is publicly reachable even when the repository is private on plans that allow it. Do not put real payslips in the repository: the sample PDFs are synthetic.
+
+**Privacy:** the app has no backend, no upload endpoint and no analytics. A PDF selected in the browser is read with the File API and stays in that tab; there is no network request that carries its contents. GitHub Pages only serves the HTML, JavaScript, CSS, WASM and sample assets. As a static host, GitHub logs the visitor's IP address for security purposes when a Pages site is visited, whether or not the visitor is signed in to GitHub; see GitHub's Pages documentation and privacy statement. That is request metadata, not the contents of documents processed by the app.
+
 ## What is deliberately not here yet
 
 - **An LLM classifier.** The `Classifier` interface is in `src/core/classify.ts`; the first implementation is the rule set. No cloud model is called.
