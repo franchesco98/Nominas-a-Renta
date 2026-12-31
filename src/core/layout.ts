@@ -269,15 +269,22 @@ function findTotals(rows: RawTextRow[]): {
     }
 
     if (netPay === null && text.includes("liquido") && text.includes("percibir")) {
-      const label = rows[index].items.find((item) => {
+      const labelItems = rows[index].items.filter((item) => {
         const normalized = normalizeConcept(item.str);
         return normalized.includes("liquido") || normalized.includes("percibir");
       });
       const candidates = [...rows[index].items, ...(rows[index + 1]?.items ?? [])]
         .filter((item) => parseAmount(item.str) !== null)
         .sort((a, b) => a.x - b.x);
-      const rightOfLabel = label ? candidates.filter((item) => item.x >= label.x) : candidates;
-      const selected = (rightOfLabel.length ? rightOfLabel : candidates)[0];
+      const labelRight = labelItems.length
+        ? Math.max(...labelItems.map((item) => item.x + item.width))
+        : 0;
+      const afterLabel = labelItems.length
+        ? candidates.filter((item) => item.x >= labelRight)
+        : candidates;
+      const selected = afterLabel.length
+        ? afterLabel[afterLabel.length - 1]
+        : candidates[candidates.length - 1];
       netPay = selected ? parseAmount(selected.str) : null;
     }
   }
