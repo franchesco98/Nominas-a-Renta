@@ -269,15 +269,16 @@ function findTotals(rows: RawTextRow[]): {
     }
 
     if (netPay === null && text.includes("liquido") && text.includes("percibir")) {
-      const sameRow = rows[index].items
+      const label = rows[index].items.find((item) => {
+        const normalized = normalizeConcept(item.str);
+        return normalized.includes("liquido") || normalized.includes("percibir");
+      });
+      const candidates = [...rows[index].items, ...(rows[index + 1]?.items ?? [])]
         .filter((item) => parseAmount(item.str) !== null)
-        .map((item) => parseAmount(item.str))
-        .filter((amount): amount is number => amount !== null);
-      const nextRow = rows[index + 1]?.items
-        .filter((item) => parseAmount(item.str) !== null)
-        .map((item) => parseAmount(item.str))
-        .filter((amount): amount is number => amount !== null);
-      netPay = sameRow[0] ?? nextRow?.[0] ?? null;
+        .sort((a, b) => a.x - b.x);
+      const rightOfLabel = label ? candidates.filter((item) => item.x >= label.x) : candidates;
+      const selected = (rightOfLabel.length ? rightOfLabel : candidates)[0];
+      netPay = selected ? parseAmount(selected.str) : null;
     }
   }
 
@@ -291,6 +292,40 @@ function isMainTableStop(text: string): boolean {
     text.includes("total devengo") ||
     text.includes("total dedu")
   );
+}
+
+function inferAmountBoundary(rows: RawTextRow[], startIndex: number, devengoMin: number): number | null {
+  const items: Array<{ x: number; right: number }> = [];
+  for (let index = startIndex; index < rows.length; index += 1) {
+    const row = rows[index];
+    const text = normalizeConcept(row.items.map((item) => item.str).join(" "));
+    if (isMainTableStop(text)) break;
+    if (!rowConcept(row, Number.POSITIVE_INFINITY)) continue;
+
+    for (const item of row.items) {
+      if (item.x < devengoMin || parseAmount(item.str) === null) continue;
+      items.push({ x: item.x, right: item.x + item.width });
+    }
+  }
+  if (items.length < 2) return null;
+
+  items.sort((a, b) => a.right - b.right);
+  let bestGap = 0;
+  let split = -1;
+  for (let index = 1; index < items.length; index += 1) {
+    const gap = items[index].right - items[index - 1].right;
+    if (gap > bestGap) {
+      bestGap = gap;
+      split = index;
+    }
+  }
+  if (bestGap < 20 || split <= 0) return null;
+
+  const lower = items.slice(0, split);
+  const upper = items.slice(split);
+  const maxLowerRight = Math.max(...lower.map((item) => item.right));
+  const minUpperLeft = Math.min(...upper.map((item) => item.x));
+  return (maxLowerRight + minUpperLeft) / 2;
 }
 
 export function buildPayslipFromRawItems(
@@ -318,8 +353,10 @@ export function buildPayslipFromRawItems(
   };
 
   let reviewCount = 0;
-  const amountBoundary = (columns.devengoX + columns.deduccionX) / 2;
   const devengoMin = (columns.conceptX + columns.devengoX) / 2;
+  const amountBoundary =
+    inferAmountBoundary(rows, columns.headerIndex + 1, devengoMin) ??
+    (columns.devengoX + columns.deduccionX) / 2;
 
   for (let index = columns.headerIndex + 1; index < rows.length; index += 1) {
     const row = rows[index];

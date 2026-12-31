@@ -128,6 +128,7 @@ describe("buildPayslipFromRawItems", () => {
       item("725,16", 550, 540),
 
       item("LIQUIDO TOTAL A PERCIBIR", 420, 520),
+      item("2.475,00", 390, 500),
       item("1.774,84", 550, 500),
 
       item("DETERMINACION DE LAS BASES DE COTIZACION", 20, 480),
